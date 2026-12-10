@@ -36,8 +36,8 @@ def penalty(z, n):
     return pen + jnp.sum(jax.nn.relu(depth) ** 2)
 
 
-def violation(z, n):
-    """Max penetration / containment violation (not squared)."""
+def _violation(z, n):
+    """Max penetration / containment violation (not squared), as JAX scalar."""
     x, y, t, s = unpack(z, n)
     c, sn = jnp.cos(t), jnp.sin(t)
     cen = jnp.stack([x, y], 1)
@@ -51,7 +51,24 @@ def violation(z, n):
         h = lambda a, k: 0.5 * s * (jnp.abs(jnp.sum(a * u[k][:, None], -1)) + jnp.abs(jnp.sum(a * v[k][:, None], -1)))
         ov = h(axes, i) + h(axes, j) - jnp.abs(jnp.sum(axes * d[:, None], -1))
         m = jnp.maximum(m, jnp.max(jnp.min(ov, 1)))
-    return float(m)
+    return m
+
+
+def violation(z, n):
+    """Max penetration / containment violation (not squared)."""
+    _, vfn = _fns(n)
+    return float(vfn(jnp.asarray(z)))
+
+
+HEX_AREA_UNIT = 1.5 * np.sqrt(3)  # area of regular hexagon with side 1
+
+
+def metrics(n, s):
+    """Return dict with s, hex_side (1/s for unit squares), hex_area, and packing_ratio (n/hex_area)."""
+    hex_side = 1.0 / s
+    hex_area = HEX_AREA_UNIT * (hex_side ** 2)
+    ratio = n / hex_area
+    return dict(s=s, hex_side=hex_side, hex_area=hex_area, ratio=ratio)
 
 
 _cache = {}
@@ -59,8 +76,8 @@ def _fns(n):
     if n not in _cache:
         def f(z, mu):
             return -z[3 * n] + mu * penalty(z, n)
-        _cache[n] = (jax.jit(jax.value_and_grad(f)), jax.jit(lambda z: violation(z, n)) if False else None)
-    return _cache[n][0]
+        _cache[n] = (jax.jit(jax.value_and_grad(f)), jax.jit(lambda z: _violation(z, n)))
+    return _cache[n]
 
 
 def random_init(n, rng):
@@ -70,7 +87,7 @@ def random_init(n, rng):
 
 
 def optimize(z0, n, mus=(10, 100, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9), maxiter=3000):
-    vg = _fns(n)
+    vg, _ = _fns(n)
     z = np.array(z0, float)
     for mu in mus:
         fun = lambda zz: tuple(np.asarray(o, float) for o in vg(jnp.asarray(zz), mu))
@@ -79,9 +96,14 @@ def optimize(z0, n, mus=(10, 100, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9), maxiter=30
     return z
 
 
+def polish(z0, n, mus=(1e6, 1e7, 1e8, 1e9, 1e10), maxiter=3000):
+    return optimize(z0, n, mus=mus, maxiter=maxiter)
+
+
 def certify(z, n):
     """Shrink s so that the packing is (numerically) strictly feasible. Returns (s_cert, viol)."""
-    v = violation(jnp.asarray(z), n)
+    _, vfn = _fns(n)
+    v = float(vfn(jnp.asarray(z)))
     return max(0.0, float(z[3 * n]) - 2 * max(v, 0.0)), v
 
 

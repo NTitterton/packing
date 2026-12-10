@@ -25,4 +25,4 @@ if __name__ == "__main__":
     if best[0] > old:
         json.dump(dict(n=a.n, s=best[0], seed=best[1], z=best[2]), open(f, "w"))
         from hexpack.plot import draw
-        draw(np.array(best[2]), a.n, f"results/{a.n}.png", f"n={a.n}  s={best[0]:.6f}")
+        draw(np.array(best[2]), a.n, f"results/{a.n}.png", s=best[0])

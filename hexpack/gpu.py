@@ -17,6 +17,7 @@ _NORMALS_NP = np.stack([np.cos(_ANG), np.sin(_ANG)], axis=1)
 
 _kernel_cache = {}
 _homotopy_cache = {}
+_gpu_alm_cache = {}
 _cpu_polish_cache = {}
 _cpu_alm_cache = {}
 
@@ -507,3 +508,115 @@ def alm_polish_cpu_batch(z_batch, n, iters=18, rho0=1e4, maxiter=1500, max_worke
         results = list(ex.map(one, z_batch))
     results.sort(key=lambda r: -r[0])
     return results
+
+
+def _make_gpu_alm_kernels(n, inner_steps=140, memory_size=12):
+    normals = jnp.asarray(_NORMALS_NP, dtype=jnp.float64)
+    apo = jnp.asarray(APO, dtype=jnp.float64)
+    idx_i, idx_j = np.triu_indices(n, 1)
+    idx_i = jnp.asarray(idx_i)
+    idx_j = jnp.asarray(idx_j)
+    s_min = jnp.float64(0.01)
+    s_max = jnp.float64(1.5)
+
+    def constraints_one(z):
+        x, y, t, s = z[:n], z[n:2 * n], z[2 * n:3 * n], z[3 * n]
+        c, sn = jnp.cos(t), jnp.sin(t)
+        cen = jnp.stack([x, y], axis=1)
+        u = jnp.stack([c, sn], axis=1)
+        v = jnp.stack([-sn, c], axis=1)
+        ext = 0.5 * s * (jnp.abs(u @ normals.T) + jnp.abs(v @ normals.T))
+        c_hex = (cen @ normals.T + ext - apo).ravel()
+        if n <= 1:
+            return c_hex
+        d = cen[idx_j] - cen[idx_i]
+        axes = jnp.stack([u[idx_i], v[idx_i], u[idx_j], v[idx_j]], axis=1)
+        hi = 0.5 * s * (
+            jnp.abs(jnp.sum(axes * u[idx_i][:, None, :], axis=-1))
+            + jnp.abs(jnp.sum(axes * v[idx_i][:, None, :], axis=-1))
+        )
+        hj = 0.5 * s * (
+            jnp.abs(jnp.sum(axes * u[idx_j][:, None, :], axis=-1))
+            + jnp.abs(jnp.sum(axes * v[idx_j][:, None, :], axis=-1))
+        )
+        ov = hi + hj - jnp.abs(jnp.sum(axes * d[:, None, :], axis=-1))
+        return jnp.concatenate([c_hex, jnp.min(ov, axis=1)])
+
+    opt_l = optax.lbfgs(
+        memory_size=memory_size,
+        linesearch=optax.scale_by_backtracking_linesearch(
+            max_backtracking_steps=16, decrease_factor=0.5, increase_factor=1.5, store_grad=False
+        ),
+    )
+
+    @jax.jit
+    def alm_step(zb, ub, rho):
+        """One outer ALM step using scaled dual u = lam / rho (O(1) Hessian for all rho)."""
+        inv_rho = jnp.float64(1.0) / rho
+
+        def one(z, u_dual):
+            def loss_fn(w):
+                c = constraints_one(w)
+                return -inv_rho * w[3 * n] + 0.5 * jnp.sum(jnp.maximum(0.0, u_dual + c) ** 2)
+
+            vg = jax.value_and_grad(loss_fn)
+            st = opt_l.init(z)
+
+            def body(carry, _):
+                zz, state = carry
+                val, grad = vg(zz)
+                upd, new_state = opt_l.update(
+                    grad, state, zz, value=val, grad=grad, value_fn=loss_fn
+                )
+                zz_next = zz + upd
+                zz_next = zz_next.at[3 * n].set(jnp.clip(zz_next[3 * n], s_min, s_max))
+                ok = jnp.all(jnp.isfinite(zz_next))
+                return (jnp.where(ok, zz_next, zz), new_state), None
+
+            (z_out, _), _ = jax.lax.scan(body, (z, st), None, length=inner_steps)
+            c_out = constraints_one(z_out)
+            u_new = jnp.maximum(0.0, u_dual + c_out)
+            v_out = jnp.max(c_out)
+            s_c = jnp.maximum(0.0, z_out[3 * n] - 2.0 * jnp.maximum(v_out, 0.0))
+            return z_out, u_new, s_c, v_out
+
+        return jax.vmap(one)(zb, ub)
+
+    m_con = 6 * n + (n * (n - 1)) // 2
+    return alm_step, m_con
+
+
+def gpu_alm_batch(z_batch, n, outer_iters=10, inner_steps=140, rho0=1e4, rho_mult=3.0):
+    """GPU-batched float64 Augmented Lagrangian polish for B elites simultaneously."""
+    dev = _gpu_device()
+    key = (n, inner_steps)
+    if key not in _gpu_alm_cache:
+        _gpu_alm_cache[key] = _make_gpu_alm_kernels(n, inner_steps=inner_steps)
+    alm_step, m_con = _gpu_alm_cache[key]
+
+    z_np = np.asarray(z_batch, dtype=np.float64)
+    B = len(z_np)
+    zb = jax.device_put(jnp.asarray(z_np, dtype=jnp.float64), dev)
+    ub = jax.device_put(jnp.zeros((B, m_con), dtype=jnp.float64), dev)
+    rho = float(rho0)
+
+    best_s = np.full(B, -1.0, dtype=np.float64)
+    best_v = np.full(B, 1.0, dtype=np.float64)
+    best_z = z_np.copy()
+
+    for it in range(outer_iters):
+        zb, ub, sc, vv = alm_step(zb, ub, jax.device_put(jnp.float64(rho), dev))
+        jax.block_until_ready(sc)
+        sc_np = np.asarray(sc, dtype=np.float64)
+        vv_np = np.asarray(vv, dtype=np.float64)
+        z_cur = np.asarray(zb, dtype=np.float64)
+        better = np.isfinite(sc_np) & (sc_np > best_s)
+        best_s = np.where(better, sc_np, best_s)
+        best_v = np.where(better, vv_np, best_v)
+        best_z[better] = z_cur[better]
+        if it % 3 == 2 and rho < 1e8:
+            rho = min(rho * rho_mult, 1e8)
+            ub = ub / jax.device_put(jnp.float64(rho_mult), dev)
+
+    order = np.argsort(-best_s)
+    return [(float(best_s[i]), float(best_v[i]), best_z[i].tolist()) for i in order]

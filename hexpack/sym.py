@@ -249,7 +249,7 @@ def _make_sym_kernels(n, spec, adam_steps=220, lbfgs_steps=180, dtype=jnp.float3
     return adam_stage, lbfgs_stage, eval_and_expand, init_batch
 
 
-def default_specs_for_n(n):
+def default_specs_for_n(n, compact=False):
     """Return a curated high-yield list of (group, on_axis, axis_diag) symmetry specs valid for n."""
     specs = []
     if n % 6 in (0, 1) and n >= 6:
@@ -258,8 +258,16 @@ def default_specs_for_n(n):
         specs.append(("c3", 0, False))
     specs.append(("c2", 0, False))
 
-    # Mirror symmetries (vertical edge-to-edge and horizontal vertex-to-vertex)
     start_m = n % 2
+    if compact:
+        # Lean 6-7 highest-yield groups for fast sweeps at large n
+        for grp in ("d1v", "d1h"):
+            for m in (start_m, start_m + 2):
+                if m <= n:
+                    specs.append((grp, m, False))
+        return specs
+
+    # Mirror symmetries (vertical edge-to-edge and horizontal vertex-to-vertex)
     for grp in ("d1v", "d1h"):
         for m in (start_m, start_m + 2, start_m + 4):
             if m <= n:
@@ -277,7 +285,7 @@ def default_specs_for_n(n):
     return specs
 
 
-def sym_search_n(n, batch_per_spec=1024, top_k_per_spec=16, seed=70000):
+def sym_search_n(n, batch_per_spec=1024, top_k_per_spec=16, seed=70000, compact=False):
     """Run symmetry-constrained GPU optimization across valid symmetry groups for n.
 
     Screens each symmetry group in float32 inside its reduced subspace, lifts the top
@@ -288,7 +296,7 @@ def sym_search_n(n, batch_per_spec=1024, top_k_per_spec=16, seed=70000):
 
     dev = _gpu_device()
     rng = np.random.default_rng(seed)
-    specs = default_specs_for_n(n)
+    specs = default_specs_for_n(n, compact=compact)
 
     lifted_z, lifted_tags = [], []
     for spec in specs:

@@ -144,10 +144,22 @@ def parse_ns(spec):
     return ns
 
 
-def search_n(n, batch_size, hop_batch_size, gens, polish_k, procs, seed, sym_batch=1024, use_f64=False):
+def search_n(
+    n,
+    batch_size,
+    hop_batch_size,
+    gens,
+    polish_k,
+    procs,
+    seed,
+    sym_batch=1024,
+    compact_sym=False,
+    use_homotopy=False,
+    use_f64=False,
+):
     from hexpack.gpu import (
-        batch_optimize, homotopy_optimize, alm_polish_cpu_batch,
-        _kernel_cache, _homotopy_cache, _cpu_polish_cache, _cpu_alm_cache,
+        batch_optimize, homotopy_optimize, gpu_alm_batch, alm_polish_cpu_batch,
+        _kernel_cache, _homotopy_cache, _gpu_alm_cache, _cpu_polish_cache, _cpu_alm_cache,
     )
     from hexpack.sym import sym_search_n, _sym_kernel_cache
     from hexpack.core import metrics, random_init
@@ -165,7 +177,9 @@ def search_n(n, batch_size, hop_batch_size, gens, polish_k, procs, seed, sym_bat
     # Phase 0: exact symmetry-constrained GPU search (C6, C3, C2, D1v, D1h, D2)
     if sym_batch > 0:
         t_sym0 = time.time()
-        s_sym, z_sym, tags = sym_search_n(n, batch_per_spec=sym_batch, top_k_per_spec=12, seed=seed + 777)
+        s_sym, z_sym, tags = sym_search_n(
+            n, batch_per_spec=sym_batch, top_k_per_spec=12, seed=seed + 777, compact=compact_sym
+        )
         if len(s_sym):
             best_idx = int(np.argmax(s_sym))
             print(
@@ -176,15 +190,16 @@ def search_n(n, batch_size, hop_batch_size, gens, polish_k, procs, seed, sym_bat
             s_pool.append(s_sym)
             z_pool.append(z_sym)
 
-    # Phase 0.5: Circle-to-Square homotopy on GPU (inflate circles -> rounded squares -> exact squares)
-    t_h0 = time.time()
-    z_hom0 = np.stack([random_init(n, rng) for _ in range(batch_size)], axis=0)
-    s_hom, _, z_hom = homotopy_optimize(z_hom0, n, refine_top_k=128, refine_mus=(1e5, 1e6))
-    if len(s_hom):
-        bh = float(np.max(s_hom))
-        print(f"  [n={n}] circle->sq homotopy done in {time.time()-t_h0:.1f}s, best_hom={bh:.6f} (1/s={1/bh:.6f})", flush=True)
-        s_pool.append(s_hom)
-        z_pool.append(z_hom)
+    # Optional circle-to-square homotopy wave
+    if use_homotopy:
+        t_h0 = time.time()
+        z_hom0 = np.stack([random_init(n, rng) for _ in range(batch_size)], axis=0)
+        s_hom, _, z_hom = homotopy_optimize(z_hom0, n, refine_top_k=128, refine_mus=(1e5, 1e6))
+        if len(s_hom):
+            bh = float(np.max(s_hom))
+            print(f"  [n={n}] circle->sq homotopy done in {time.time()-t_h0:.1f}s, best_hom={bh:.6f} (1/s={1/bh:.6f})", flush=True)
+            s_pool.append(s_hom)
+            z_pool.append(z_hom)
 
     # Wave 0: global unconstrained exploration (random + lattice + multidomain + n+-1 + perturbed best)
     z0 = _initial_batch(n, batch_size, rng)
@@ -211,7 +226,6 @@ def search_n(n, batch_size, hop_batch_size, gens, polish_k, procs, seed, sym_bat
     # Generations 1..gens: GPU population basin-hopping (split gentle vs bold+crossover halves)
     for g in range(gens):
         half = hop_batch_size // 2
-        # Gentle half: local + stress shakes straight into L-BFGS (preserves basin geometry)
         zb_gentle = _hop_batch(n, elite_s, elite_z, half, rng, allow_crossover=False)
         sg1, _, zg1 = batch_optimize(
             zb_gentle,
@@ -225,7 +239,6 @@ def search_n(n, batch_size, hop_batch_size, gens, polish_k, procs, seed, sym_bat
             refine_mus=(1e5, 1e6),
             use_f64=use_f64,
         )
-        # Bold half: crossover + teleports + stress kicks with Adam glide + L-BFGS
         zb_bold = _hop_batch(n, elite_s, elite_z, hop_batch_size - half, rng, allow_crossover=True)
         sg2, _, zg2 = batch_optimize(
             zb_bold,
@@ -251,19 +264,22 @@ def search_n(n, batch_size, hop_batch_size, gens, polish_k, procs, seed, sym_bat
     t_gpu = time.time() - t0
     print(f"  [n={n}] gpu gens done in {t_gpu:.1f}s, top5_gpu={[round(float(x),6) for x in elite_s[:5]]}", flush=True)
 
-    # Exact float64 Augmented Lagrangian polish on top diverse elites (glides to exact KKT optimum!)
-    cand_z = elite_z[: min(polish_k, len(elite_z))]
-    polished = alm_polish_cpu_batch(cand_z, n, iters=18, rho0=1e4, maxiter=1500, max_workers=min(procs, 10))
-    # Extra-tight ALM pass on top 3
-    top_fin = alm_polish_cpu_batch([r[2] for r in polished[:3]], n, iters=24, rho0=5e4, maxiter=2000, max_workers=3)
-    if top_fin[0][0] > polished[0][0]:
-        polished[0] = top_fin[0]
+    # Stage 1 polish: GPU-batched float64 Augmented Lagrangian on top 32 elites (~10s!)
+    cand_z = elite_z[: min(max(polish_k, 32), len(elite_z))]
+    gpu_pol = gpu_alm_batch(cand_z, n, outer_iters=10, inner_steps=140, rho0=1e4)
+    # Stage 2 polish: exact SciPy CPU ALM on top 4 winners for 11-12 digit certification
+    top_k_cpu = min(4, len(gpu_pol))
+    polished = alm_polish_cpu_batch(
+        [r[2] for r in gpu_pol[:top_k_cpu]], n, iters=18, rho0=5e4, maxiter=1500, max_workers=top_k_cpu
+    )
+    if gpu_pol[0][0] > polished[0][0]:
+        polished.insert(0, gpu_pol[0])
     best_s, best_v, best_z = polished[0]
 
     improved = best_s > old_s + 1e-11
     m = metrics(n, max(best_s, old_s))
     flag = f"IMPROVED (+{best_s - old_s:.6f})" if improved else "kept"
-    top5 = [round(r[0], 6) for r in polished[:5]]
+    top5 = [round(r[0], 6) for r in gpu_pol[:5]]
     print(
         f"n={n:2d} s={best_s:.8f} (old={old_s:.8f}) 1/s={m['hex_side']:.6f} "
         f"ratio={m['ratio']:.2%} viol={best_v:.1e} [{flag}] top5={top5} "
@@ -274,7 +290,7 @@ def search_n(n, batch_size, hop_batch_size, gens, polish_k, procs, seed, sym_bat
     if improved:
         os.makedirs("results", exist_ok=True)
         json.dump(
-            dict(n=n, s=best_s, seed=seed, method="gpu_hom_sym_alm", z=best_z),
+            dict(n=n, s=best_s, seed=seed, method="gpu_sym_alm", z=best_z),
             open(f"results/{n}.json", "w"),
         )
         draw(np.array(best_z, dtype=np.float64), n, f"results/{n}.png", s=best_s)
@@ -282,6 +298,7 @@ def search_n(n, batch_size, hop_batch_size, gens, polish_k, procs, seed, sym_bat
     # Free per-n XLA caches to keep memory footprint low across sweeps
     _sym_kernel_cache.clear()
     _homotopy_cache.clear()
+    _gpu_alm_cache.clear()
     _kernel_cache.clear()
     _cpu_polish_cache.clear()
     _cpu_alm_cache.clear()
@@ -300,6 +317,8 @@ if __name__ == "__main__":
     p.add_argument("--polish", type=int, default=20, help="Top diverse elites to polish in float64 on CPU")
     p.add_argument("--rounds", type=int, default=1, help="Number of upward/downward sweeps")
     p.add_argument("--sym-batch", type=int, default=1024, help="Batch size per symmetry group (0 to skip)")
+    p.add_argument("--compact-sym", action="store_true", help="Use lean 6-7 highest-yield symmetry groups")
+    p.add_argument("--homotopy", action="store_true", help="Include circle-to-square homotopy wave")
     p.add_argument("--procs", type=int, default=min(16, os.cpu_count() or 8))
     p.add_argument("--seed", type=int, default=50000)
     p.add_argument("--f64", action="store_true", help="Run GPU stages in float64 instead of float32")
@@ -320,5 +339,7 @@ if __name__ == "__main__":
                 procs=args.procs,
                 seed=args.seed + r * 100000 + n * 1000,
                 sym_batch=args.sym_batch,
+                compact_sym=args.compact_sym,
+                use_homotopy=args.homotopy,
                 use_f64=args.f64,
             )

@@ -306,7 +306,7 @@ def propose_energy_moves(q_cur, sq_e, n, s, temps_norm, rng):
     return q_prop
 
 
-def run_anneal(n, target_invs, sota_invs, chains, rounds, seed, polish_every=10):
+def run_anneal(n, target_invs, sota_invs, chains, rounds, seed, polish_every=10, init_file=None, save_best_copy=None):
     import jax
     import jax.numpy as jnp
 
@@ -332,11 +332,20 @@ def run_anneal(n, target_invs, sota_invs, chains, rounds, seed, polish_every=10)
 
     old_s, old_z = _load(n)
     cur_saved_s = old_s
+    if init_file and os.path.exists(init_file):
+        di = json.load(open(init_file))
+        seed_s, seed_z = float(di["s"]), np.array(di["z"], dtype=np.float64)
+        cur_local_s = seed_s
+        print(f"  [init-file] Seeding warm chains from {init_file} (1/s={1/seed_s:.6f})", flush=True)
+    else:
+        seed_s, seed_z = old_s, old_z
+        cur_local_s = old_s
     s_target = 1.0 / target_invs
 
     print(
         f"=== FIXED-s PARALLEL TEMPERING ANNEALER n={n} | chains={chains} rounds={rounds} ===\n"
-        f"  cur best 1/s={1/old_s if old_s else 0:.6f} | SOTA={sota_invs} | locked target 1/s={target_invs:.6f} (s={s_target:.8f})",
+        f"  seed 1/s={1/seed_s if seed_s else 0:.6f} | overall best 1/s={1/old_s if old_s else 0:.6f} "
+        f"| SOTA={sota_invs} | locked target 1/s={target_invs:.6f} (s={s_target:.8f})",
         flush=True,
     )
 
@@ -348,21 +357,22 @@ def run_anneal(n, target_invs, sota_invs, chains, rounds, seed, polish_every=10)
     temps_norm = np.linspace(0.0, 1.0, chains)  # normalized rung index in [0, 1]
     noise_ladder = np.geomspace(0.0006, 0.028, chains).astype(np.float32)
 
-    # Initialize chains: 45% diverse perturbations of cur best, 55% completely fresh structures
+    # Initialize chains: 65% diverse perturbations of seed_z when init_file given (else 45%), rest fresh
     neighbors_big = [(k, _load(n + k)[1]) for k in (1, 2, 3) if _load(n + k)[1] is not None]
     neighbors_small = [(k, _load(n - k)[1]) for k in (1, 2) if n - k >= 1 and _load(n - k)[1] is not None]
 
     q0 = np.empty((chains, 3 * n), dtype=np.float64)
-    n_warm = int(chains * 0.45) if old_z is not None else 0
+    warm_frac = 0.70 if init_file else 0.45
+    n_warm = int(chains * warm_frac) if seed_z is not None else 0
     for b in range(chains):
         if b < n_warm:
-            z = old_z.copy()
+            z = seed_z.copy()
             # Apply varying heat so warm chains span near-current to heavily melted
-            heat = (b / max(n_warm - 1, 1)) ** 1.4
+            heat = (b / max(n_warm - 1, 1)) ** 1.35
             if b > 0:
-                z[:n] += rng.normal(0.0, (0.01 + 0.25 * heat) * s_target, size=n)
-                z[n:2 * n] += rng.normal(0.0, (0.01 + 0.25 * heat) * s_target, size=n)
-                z[2 * n:3 * n] += rng.normal(0.0, 0.02 + 0.45 * heat, size=n)
+                z[:n] += rng.normal(0.0, (0.01 + 0.28 * heat) * s_target, size=n)
+                z[n:2 * n] += rng.normal(0.0, (0.01 + 0.28 * heat) * s_target, size=n)
+                z[2 * n:3 * n] += rng.normal(0.0, 0.02 + 0.50 * heat, size=n)
             q0[b] = z[:3 * n]
         else:
             r = (b - n_warm) % 8
@@ -426,7 +436,7 @@ def run_anneal(n, target_invs, sota_invs, chains, rounds, seed, polish_every=10)
     best_gpu_s = 0.0
 
     def unlock_and_polish(top_qs, label=""):
-        nonlocal cur_saved_s, best_gpu_s, s_target, s_j
+        nonlocal cur_saved_s, cur_local_s, best_gpu_s, s_target, s_j
         zs = np.hstack([top_qs, np.full((len(top_qs), 1), s_target, dtype=np.float64)])
         pol = gpu_alm_batch(zs, n, outer_iters=14, inner_steps=180, rho0=2e4)
         bs, bv, bz = pol[0]
@@ -457,6 +467,15 @@ def run_anneal(n, target_invs, sota_invs, chains, rounds, seed, polish_every=10)
             )
             fin = sorted(cpu_pol + pol[:2], key=lambda r: -r[0])[0]
             bs, bv, bz = fin
+            if save_best_copy and bs > cur_local_s + 1e-11:
+                cur_local_s = float(bs)
+                json.dump(
+                    dict(n=n, s=float(bs), seed=int(seed), method="crystal_pt_anneal", z=[float(v) for v in bz]),
+                    open(f"{save_best_copy}.json", "w"),
+                )
+                draw(np.array(bz, dtype=np.float64), n, f"{save_best_copy}.png", s=float(bs))
+                mc = metrics(n, bs)
+                print(f"  >>> UPDATED {save_best_copy}: 1/s={mc['hex_side']:.6f} ratio={mc['ratio']:.2%} viol={bv:.1e}", flush=True)
             if bs > cur_saved_s + 1e-11:
                 cur_saved_s = float(bs)
                 os.makedirs("results", exist_ok=True)
@@ -468,7 +487,7 @@ def run_anneal(n, target_invs, sota_invs, chains, rounds, seed, polish_every=10)
                 m2 = metrics(n, bs)
                 tag = " *** NEW WORLD RECORD SOTA!! ***" if (sota_invs and m2["hex_side"] < sota_invs) else ""
                 print(
-                    f"  >>> SAVED n={n} s={bs:.8f} 1/s={m2['hex_side']:.6f} ratio={m2['ratio']:.2%} "
+                    f"  >>> SAVED OVERALL BEST n={n} s={bs:.8f} 1/s={m2['hex_side']:.6f} ratio={m2['ratio']:.2%} "
                     f"viol={bv:.1e}{tag}",
                     flush=True,
                 )
@@ -611,6 +630,8 @@ if __name__ == "__main__":
     p.add_argument("--chains", type=int, default=2048, help="Parallel tempering chains on GPU")
     p.add_argument("--rounds", type=int, default=45, help="Parallel tempering + quench rounds")
     p.add_argument("--polish-every", type=int, default=9, help="Unlock & float64 ALM check interval")
+    p.add_argument("--init-file", type=str, default=None, help="Optional JSON file to seed warm chains from")
+    p.add_argument("--save-copy", type=str, default=None, help="Optional path prefix to save best local copy")
     p.add_argument("--seed", type=int, default=451234)
     args = p.parse_args()
 
@@ -622,4 +643,6 @@ if __name__ == "__main__":
         rounds=args.rounds,
         seed=args.seed,
         polish_every=args.polish_every,
+        init_file=args.init_file,
+        save_best_copy=args.save_copy,
     )

@@ -22,6 +22,14 @@ def build():
     for name in ("index.html", "styles.css", "app.js"):
         shutil.copy2(os.path.join(WEB, name), os.path.join(DIST, name))
 
+    # Copy self-hosted vendor libraries (KaTeX CSS, JS, fonts)
+    vendor_src = os.path.join(WEB, "vendor")
+    vendor_dst = os.path.join(DIST, "vendor")
+    if os.path.exists(vendor_src):
+        if os.path.exists(vendor_dst):
+            shutil.rmtree(vendor_dst)
+        shutil.copytree(vendor_src, vendor_dst)
+
     # Copy video + poster if present
     for vname in ("hexpack_n27.mp4", "poster.png"):
         src = os.path.join(WEB, "video", vname)

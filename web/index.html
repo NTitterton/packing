@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Hexpack — Packing Squares in a Regular Hexagon</title>
   <meta name="description" content="GPU-parallel local search, symmetry-subspace optimization, and Augmented Lagrangian polishing for packing n congruent squares in a regular hexagon.">
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -55,11 +56,11 @@
     <!-- Featured Video -->
     <section id="video" class="section">
       <div class="section-head">
-        <h2>How Local Search Finds Optimal Packings (<em>n</em> = 27)</h2>
+        <h2>How Local Search Finds Optimal Packings ($n = 27$)</h2>
         <p class="lead">
           A 2-minute visual walkthrough driven by real JAX optimization trajectories: from 82D soft inflation and L-BFGS,
-          through stress-directed basin-hopping and <code>C3</code> symmetry reduction, to Augmented Lagrangian polishing hitting
-          the exact algebraic world record <code>1/s = (9 + 7√3)/6 = 3.520726</code>.
+          through stress-directed basin-hopping and $C_3$ symmetry reduction, to Augmented Lagrangian polishing hitting
+          the exact algebraic world record $1/s = \frac{9 + 7\sqrt{3}}{6} \approx 3.520726$.
         </p>
       </div>
       <div class="video-shell">
@@ -172,31 +173,37 @@
           <div class="step-num">01</div>
           <h3>Continuous Parameterization &amp; Exact SAT</h3>
           <p>
-            Fix the regular hexagon to side length <code>1</code> (apothem <code>a = √3/2</code>, six edge normals
-            <code>n₁…n₆</code>). Represent all <em>n</em> squares by a single continuous vector
-            <code>z = (x₁…xₙ, y₁…yₙ, θ₁…θₙ, s) ∈ ℝ³ⁿ⁺¹</code>.
+            Fix the regular hexagon to side length $1$ (apothem $a = \tfrac{\sqrt{3}}{2}$, six unit edge normals
+            $\mathbf{n}_1,\dots,\mathbf{n}_6$). Represent all $n$ squares as one continuous vector
+            $z = (x_1,\dots,x_n,\; y_1,\dots,y_n,\; \theta_1,\dots,\theta_n,\; s) \in \mathbb{R}^{3n+1}$.
           </p>
           <div class="eq-box">
-            <div><strong>Wall containment (6n):</strong> cᵢ·nₖ + (s/2)(|uᵢ·nₖ| + |vᵢ·nₖ|) ≤ √3/2</div>
-            <div><strong>Pairwise SAT overlap:</strong> min<sub>a∈{uᵢ,vᵢ,uⱼ,vⱼ}</sub> [ hᵢ(a) + hⱼ(a) − |a·(cⱼ−cᵢ)| ] ≤ 0</div>
+            <div class="eq-label">Wall containment ($6n$ inequalities)</div>
+            $$\mathbf{c}_i \cdot \mathbf{n}_k + \frac{s}{2}\bigl(|\mathbf{u}_i \cdot \mathbf{n}_k| + |\mathbf{v}_i \cdot \mathbf{n}_k|\bigr) \le \frac{\sqrt{3}}{2}$$
+            <div class="eq-label">Pairwise SAT penetration depth ($\binom{n}{2}$ pairs)</div>
+            $$\min_{\mathbf{a} \in \{\mathbf{u}_i,\mathbf{v}_i,\mathbf{u}_j,\mathbf{v}_j\}} \Bigl[ h_i(\mathbf{a}) + h_j(\mathbf{a}) - \bigl|\mathbf{a} \cdot (\mathbf{c}_j - \mathbf{c}_i)\bigr| \Bigr] \le 0$$
           </div>
           <p>
-            By the Separating Axis Theorem, two squares overlap iff their projections overlap on all four edge normals.
-            JAX differentiates through every contact and wall constraint automatically.
+            By the Separating Axis Theorem, two squares overlap iff their projections overlap on all four edge normals
+            $\mathbf{u}_i = (\cos\theta_i,\sin\theta_i)$, $\mathbf{v}_i = (-\sin\theta_i,\cos\theta_i)$, where
+            $h_i(\mathbf{a}) = \frac{s}{2}(|\mathbf{a}\cdot\mathbf{u}_i| + |\mathbf{a}\cdot\mathbf{v}_i|)$.
+            JAX differentiates through every constraint automatically.
           </p>
         </article>
 
         <article class="card method-card">
           <div class="step-num">02</div>
-          <h3>Soft-to-Hard Inflation (Adam → 1/μ L-BFGS)</h3>
+          <h3>Soft-to-Hard Inflation (Adam → $\tfrac{1}{\mu}$ L-BFGS)</h3>
           <p>
-            We minimize <code>−s/μ + Σ max(0, cₖ(z))²</code> while ramping stiffness <code>μ</code> from soft
-            (<code>10</code>) to hard (<code>10⁶</code>):
+            We minimize a penalized objective while ramping stiffness $\mu$ from soft ($10$) to hard ($10^6$):
           </p>
+          <div class="eq-box">
+            $$\min_{z} \; -\frac{s}{\mu} + \sum_{k} \max\bigl(0,\, c_k(z)\bigr)^2$$
+          </div>
           <ul>
-            <li><strong>Soft Adam (low μ):</strong> squares start tiny and gel-like, sliding and rotating <em>through</em> each other as <code>s</code> inflates.</li>
-            <li><strong>1/μ-scaled L-BFGS (high μ):</strong> dividing by <code>μ</code> keeps the penalty Hessian <code>O(1)</code> at every stiffness, preventing line-search overshoot.</li>
-            <li><strong>Mixed precision on GPU:</strong> screen 512–2,048 packings in parallel in <code>float32</code>, then refine top ~100 elites in <code>float64</code>.</li>
+            <li><strong>Soft Adam (low $\mu$):</strong> squares start tiny and gel-like, sliding and rotating <em>through</em> each other as $s$ inflates.</li>
+            <li><strong>$\tfrac{1}{\mu}$-scaled L-BFGS (high $\mu$):</strong> dividing by $\mu$ keeps the penalty Hessian $O(1)$ at every stiffness, preventing line-search overshoot.</li>
+            <li><strong>Mixed precision on GPU:</strong> screen 512–2,048 packings simultaneously in <code>float32</code>, then refine top ~100 elites in <code>float64</code>.</li>
           </ul>
         </article>
 
@@ -205,15 +212,20 @@
           <h3>Why L-BFGS?</h3>
           <p>
             Near a jammed packing, the loss landscape is a <strong>long, narrow canyon</strong>: nudging two touching squares
-            into each other spikes the penalty steeply, while sliding an entire block along a hexagon wall to grow <code>s</code>
+            into each other spikes the penalty steeply, while sliding an entire block along a hexagon wall to grow $s$
             is nearly flat. Plain gradient descent or Adam bounces across the steep walls and crawls along the valley.
           </p>
           <p>
-            <strong>L-BFGS</strong> (<em>Limited-memory BFGS</em>) is a quasi-Newton method that remembers only the last
-            <code>m ≈ 10–35</code> steps (position changes <code>Δz</code> and gradient changes <code>Δg</code>). From how the
-            gradient changed as it moved, it implicitly approximates the inverse-Hessian Newton step
-            <code>p ≈ −H⁻¹g</code> in <code>O(m·d)</code> time without ever storing a matrix—then uses backtracking line search
-            to glide smoothly down the valley.
+            <strong>L-BFGS</strong> (<em>Limited-memory BFGS</em>) is a quasi-Newton method that keeps only the last
+            $m \approx 10\text{–}35$ pairs of position steps $\Delta z_k = z_{k+1} - z_k$ and gradient changes
+            $\Delta g_k = g_{k+1} - g_k$. From how the gradient shifts as it moves, a two-loop recurrence approximates the
+            inverse-Hessian Newton direction
+          </p>
+          <div class="eq-box">
+            $$p_k \approx -H_k^{-1} g_k \quad \text{in } O(m \cdot d) \text{ time}$$
+          </div>
+          <p>
+            without ever storing or inverting a $d \times d$ matrix, then uses backtracking line search to glide smoothly down the canyon.
           </p>
         </article>
 
@@ -224,9 +236,9 @@
             Any single local solve stops at a rigid local minimum. We evolve a diverse elite pool (~80 basins) across GPU generations using:
           </p>
           <ul>
-            <li><strong>Exact symmetry subspaces (<code>C6</code>, <code>C3</code>, <code>C2</code>, <code>D1v</code>, <code>D1h</code>):</strong> optimize directly in reduced variables via pure-JAX <code>expand(u) → z</code> (e.g. 82D → 28D for <code>n=27</code>), then lift back to full space.</li>
-            <li><strong>Stress-directed kicks &amp; gap teleports:</strong> inflate <code>s</code> by 1% to locate the bottleneck force chain, then kick or teleport stressed squares into the largest empty pocket.</li>
-            <li><strong>Half-space crossover &amp; structured priors:</strong> stitch halves of two aligned elites, transfer <code>n±1</code> packings, and seed tilted lattices, multi-domain blocks, and 3-fold staggered vortices.</li>
+            <li><strong>Exact symmetry subspaces ($C_6, C_3, C_2, D_{1v}, D_{1h}$):</strong> optimize directly in reduced coordinates via pure-JAX $\operatorname{expand}(u) \to z$ (e.g. $82\text{D} \to 28\text{D}$ for $n=27$), then lift back to full space.</li>
+            <li><strong>Stress-directed kicks &amp; gap teleports:</strong> inflate $s$ by $1\%$ to locate the bottleneck force chain, then kick or teleport stressed squares into the largest empty pocket.</li>
+            <li><strong>Half-space crossover &amp; structured priors:</strong> stitch halves of two aligned elites, transfer $n \pm 1$ packings, and seed tilted lattices, multi-domain blocks, and 3-fold staggered vortices.</li>
           </ul>
         </article>
 
@@ -234,18 +246,19 @@
           <div class="step-num">05</div>
           <h3>Augmented Lagrangian Polish &amp; Strict Feasibility Certification</h3>
           <p>
-            Ramping a plain quadratic penalty to <code>μ = 10⁹</code> creates a <code>10⁹</code> condition number, causing L-BFGS to
-            stall along sliding contacts (often <code>0.0005–0.003</code> short of the true optimum). Switching to
+            Ramping a plain quadratic penalty to $\mu = 10^9$ creates a $10^9$ Hessian condition number, causing L-BFGS to
+            stall along sliding contacts (often $0.0005\text{–}0.003$ short of the true optimum). Switching to
             <strong>Augmented Lagrangian (ALM)</strong> resolves this completely:
           </p>
           <div class="eq-box">
-            <div>L(z, u; ρ) = −s/ρ + ½ Σ max(0, uₖ + cₖ(z))², &nbsp;&nbsp; uₖ ← max(0, uₖ + cₖ(z))</div>
+            $$\mathcal{L}(z, u;\, \rho) = -\frac{s}{\rho} + \frac{1}{2}\sum_{k} \max\bigl(0,\, u_k + c_k(z)\bigr)^2, \qquad u_k \leftarrow \max\bigl(0,\, u_k + c_k(z)\bigr)$$
           </div>
           <p>
-            Scaled dual multipliers <code>uₖ</code> enforce <code>~10⁻¹¹</code> feasibility at moderate <code>ρ ≈ 10⁴–10⁷</code>,
-            letting L-BFGS glide along active contacts—snapping <code>n = 21</code>, <code>n = 27</code> (<code>(9+7√3)/6</code>),
-            and <code>n = 28</code> straight onto SOTA. Finally, every reported <code>s</code> is shrunk by
-            <code>2 · max(v, 0)</code>, which is a strict feasibility lower bound guaranteeing <code>violation ≤ 0</code>.
+            Scaled dual multipliers $u_k$ enforce $\sim 10^{-11}$ feasibility at moderate $\rho \approx 10^4\text{–}10^7$,
+            letting L-BFGS glide along active contacts—snapping $n = 21$, $n = 27$ ($\tfrac{9+7\sqrt{3}}{6}$), and $n = 28$ straight onto SOTA.
+            Finally, every reported $s$ is certified via
+            $s_{\text{cert}} = s - 2 \max(v, 0)$, where $v = \max_k c_k(z)$.
+            Because every constraint has derivative $\ge \tfrac{1}{2}$ with respect to $s$, this guarantees numerical feasibility ($v \le 0$).
           </p>
         </article>
       </div>
@@ -297,6 +310,8 @@
     </div>
   </footer>
 
+  <script src="vendor/katex/katex.min.js"></script>
+  <script src="vendor/katex/auto-render.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

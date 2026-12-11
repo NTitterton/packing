@@ -391,6 +391,15 @@
   }
 
   async function init() {
+    if (typeof window.renderMathInElement === "function") {
+      window.renderMathInElement(document.body, {
+        delimiters: [
+          { left: "$$", right: "$$", display: true },
+          { left: "$", right: "$", display: false },
+        ],
+        throwOnError: false,
+      });
+    }
     wireControls();
     const res = await fetch("data/packings.json");
     const data = await res.json();

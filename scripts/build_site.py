@@ -19,7 +19,7 @@ def build():
     os.makedirs(os.path.join(DIST, "video"), exist_ok=True)
 
     # Copy static web assets
-    for name in ("index.html", "styles.css", "app.js"):
+    for name in ("index.html", "styles.css", "app.js", "playground.js", "playground-ui.js"):
         shutil.copy2(os.path.join(WEB, name), os.path.join(DIST, name))
 
     # Copy self-hosted vendor libraries (KaTeX CSS, JS, fonts)

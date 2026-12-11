@@ -232,6 +232,38 @@ code {
 .data-table tbody tr { cursor: pointer; }
 .data-table tbody tr:hover { background: rgba(56, 189, 248, 0.07); }
 
+.wide-btn { width: auto; padding: 0 12px; font-size: 0.82rem; font-weight: 600; }
+.draw-wrap { position: relative; }
+#drawCanvas {
+  width: 100%; max-width: 580px; height: auto; display: block;
+  cursor: crosshair; touch-action: none;
+}
+.preset-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; justify-content: center; }
+.preset-btn {
+  background: #0b1224; border: 1px solid var(--border); color: #cbd5e1;
+  font-size: 0.8rem; font-weight: 600; padding: 5px 10px; border-radius: 999px; cursor: pointer;
+}
+.preset-btn:hover, .preset-btn.active {
+  border-color: var(--cyan); color: var(--cyan); background: rgba(56, 189, 248, 0.12);
+}
+.action-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.primary-btn, .secondary-btn {
+  border-radius: 9px; padding: 8px 13px; font-size: 0.86rem; font-weight: 700; cursor: pointer;
+  border: 1px solid var(--border); transition: transform 0.1s, border-color 0.15s, background 0.15s;
+}
+.primary-btn {
+  background: linear-gradient(135deg, #0284c7, #2563eb); color: #ffffff; border-color: #38bdf8; flex: 1;
+}
+.primary-btn:hover { filter: brightness(1.1); }
+.secondary-btn { background: #0b1224; color: #e2e8f0; }
+.secondary-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+.gold-btn { border-color: rgba(251, 191, 36, 0.45); color: var(--gold); }
+.gold-btn:hover { border-color: var(--gold); background: rgba(251, 191, 36, 0.12); color: var(--gold); }
+.pg-math-card { padding: 16px 18px; }
+.pg-math-card h3 { margin: 0 0 8px; font-size: 1rem; }
+.pg-math-card p { margin: 0 0 8px; font-size: 0.89rem; color: #cbd5e1; }
+.pg-math-card p:last-child { margin-bottom: 0; }
+
 .hidden { display: none !important; }
 .muted { color: var(--muted); }
 

@@ -20,7 +20,8 @@
       </div>
       <nav class="nav-links">
         <a href="#video">Visualization</a>
-        <a href="#explorer">Interactive Explorer</a>
+        <a href="#explorer">Explorer</a>
+        <a href="#playground">Draw &amp; Pack</a>
         <a href="#method">How It Works</a>
         <a href="#results">All Packings</a>
         <a href="https://github.com/NTitterton/packing" target="_blank" rel="noopener">GitHub ↗</a>
@@ -153,6 +154,98 @@
               <span class="muted">Click any point to inspect · Sawtooth peaks mark "magic" symmetries</span>
             </div>
             <canvas id="densityCanvas" width="640" height="270"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Draw Your Own Shape Playground -->
+    <section id="playground" class="section">
+      <div class="section-head">
+        <h2>Draw Your Own Shape — Live Browser Packer</h2>
+        <p class="lead">
+          Draw <strong>any</strong> closed border (even non-convex stars, hearts, or L-shapes!) and watch our exact
+          Adam → $\tfrac{1}{\mu}$ L-BFGS engine inflate and jam $n$ squares inside it live in your browser at 60&nbsp;fps.
+        </p>
+      </div>
+
+      <div class="explorer-grid">
+        <div class="canvas-panel card">
+          <div class="canvas-toolbar">
+            <div class="mode-group" role="group" aria-label="Playground color mode">
+              <button class="pill-btn pg-mode-btn active" data-pgmode="orient">Orientation</button>
+              <button class="pill-btn pg-mode-btn" data-pgmode="classic">Classic</button>
+              <button class="pill-btn pg-mode-btn" data-pgmode="overlap">Feasibility</button>
+            </div>
+            <button class="icon-btn wide-btn" id="pgClearBtn" title="Clear canvas to draw a new shape">Clear / Draw</button>
+          </div>
+          <div class="canvas-wrap draw-wrap">
+            <canvas id="drawCanvas" width="760" height="620"></canvas>
+          </div>
+          <div class="preset-bar" role="group" aria-label="Preset shapes">
+            <button class="preset-btn active" data-preset="star">★ Star</button>
+            <button class="preset-btn" data-preset="heart">♥ Heart</button>
+            <button class="preset-btn" data-preset="lshape">┗ L-Shape</button>
+            <button class="preset-btn" data-preset="crescent">☾ Crescent</button>
+            <button class="preset-btn" data-preset="circle">○ Circle</button>
+            <button class="preset-btn" data-preset="triangle">△ Triangle</button>
+            <button class="preset-btn" data-preset="hexagon">⬡ Hexagon</button>
+          </div>
+        </div>
+
+        <div class="inspector-col">
+          <div class="card metrics-panel">
+            <div class="slider-row">
+              <label for="pgNSlider">Squares <strong>$n = $ <span id="pgNVal">12</span></strong></label>
+              <input id="pgNSlider" type="range" min="1" max="36" value="12">
+            </div>
+
+            <div class="action-row">
+              <button class="primary-btn" id="pgPackBtn">▶ Pack / Re-Pack</button>
+              <button class="secondary-btn" id="pgHopBtn">⚡ Basin-Hop Kick</button>
+              <button class="secondary-btn gold-btn" id="pgDeepBtn">✦ Deep Search (16×)</button>
+            </div>
+
+            <div class="stat-grid">
+              <div class="stat-box">
+                <span class="stat-k">Packing Ratio</span>
+                <span class="stat-v accent-emerald" id="pgRatio">—</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-k">Best Found</span>
+                <span class="stat-v accent-gold" id="pgBest">—</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-k">Max Violation</span>
+                <span class="stat-v" id="pgViol">—</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-k">Shape Area (unit sq)</span>
+                <span class="stat-v" id="pgUnitArea">—</span>
+              </div>
+            </div>
+
+            <div class="meta-footer">
+              <span class="muted" id="pgPhase">Initializing…</span>
+              <span class="muted" id="pgShapeMeta">—</span>
+            </div>
+          </div>
+
+          <div class="card pg-math-card">
+            <h3>How Arbitrary Borders Work (Signed Distance Oracle)</h3>
+            <p>
+              A pure ellipsoid-method separation oracle requires a convex feasible set, which fails here because
+              square rotations and non-overlap are strongly non-convex. Instead, we replace the hexagon's 6 half-spaces
+              with an exact <strong>polygon Signed Distance Function</strong> $\operatorname{SDF}_P(\mathbf{q})$:
+            </p>
+            <div class="eq-box">
+              $$\nabla_{\mathbf{q}}\!\left(\operatorname{SDF}_P(\mathbf{q})^2\right) = 2\bigl(\mathbf{q} - \mathbf{p}^*(\mathbf{q})\bigr) \quad \text{for } \mathbf{q} \notin P$$
+            </div>
+            <p>
+              where $\mathbf{p}^*(\mathbf{q})$ is the closest boundary point on the drawn polygon $P$. Checking 8 perimeter
+              points per square <em>plus</em> repelling every concave (reflex) corner of $P$ from each square's interior gives
+              exact analytical gradients for <strong>any</strong> closed shape—convex or non-convex—running right in your browser.
+            </p>
           </div>
         </div>
       </div>
@@ -313,5 +406,7 @@
   <script src="vendor/katex/katex.min.js"></script>
   <script src="vendor/katex/auto-render.min.js"></script>
   <script src="app.js"></script>
+  <script src="playground.js"></script>
+  <script src="playground-ui.js"></script>
 </body>
 </html>

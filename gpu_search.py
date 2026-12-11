@@ -47,7 +47,7 @@ def _initial_batch(n, batch_size, rng):
     from hexpack.core import random_init
     from hexpack.hop import (
         perturb, seed_from_minus_one, seed_from_plus_one,
-        lattice_seed, multidomain_seed, symmetric_seed,
+        lattice_seed, multidomain_seed, vortex_seed, symmetric_seed,
     )
 
     _, z_cur = _load(n)
@@ -71,10 +71,13 @@ def _initial_batch(n, batch_size, rng):
             seeds.append(seed_from_plus_one(z_next, int(rng.integers(0, n + 1))))
 
     rem = max(0, batch_size - len(seeds))
-    n_lat = rem // 4
-    n_md = rem // 4
+    n_vor = rem // 5
+    n_lat = rem // 5
+    n_md = rem // 5
     n_sym = rem // 5
-    n_rnd = rem - n_lat - n_md - n_sym
+    n_rnd = rem - n_vor - n_lat - n_md - n_sym
+    for _ in range(n_vor):
+        seeds.append(vortex_seed(n, rng))
     for _ in range(n_lat):
         seeds.append(lattice_seed(n, rng))
     for _ in range(n_md):
@@ -90,7 +93,7 @@ def _hop_batch(n, elite_s, elite_z, batch_size, rng, allow_crossover=True):
     from hexpack.core import random_init
     from hexpack.hop import (
         perturb, crossover, seed_from_minus_one, seed_from_plus_one,
-        lattice_seed, multidomain_seed, symmetric_seed,
+        lattice_seed, multidomain_seed, vortex_seed, symmetric_seed,
     )
 
     _, z_prev = _load(n - 1) if n > 1 else (0.0, None)
@@ -116,16 +119,18 @@ def _hop_batch(n, elite_s, elite_z, batch_size, rng, allow_crossover=True):
         seeds.append(crossover(elite_z[ia], elite_z[ib], n, rng))
 
     for i in range(n_fresh):
-        r = i % 6
+        r = i % 7
         if r == 0 and z_prev is not None:
             seeds.append(seed_from_minus_one(z_prev, rng))
         elif r == 1 and z_next is not None:
             seeds.append(seed_from_plus_one(z_next, int(rng.integers(0, n + 1))))
         elif r == 2:
-            seeds.append(lattice_seed(n, rng))
+            seeds.append(vortex_seed(n, rng))
         elif r == 3:
-            seeds.append(multidomain_seed(n, rng))
+            seeds.append(lattice_seed(n, rng))
         elif r == 4:
+            seeds.append(multidomain_seed(n, rng))
+        elif r == 5:
             seeds.append(symmetric_seed(n, rng))
         else:
             seeds.append(random_init(n, rng))
@@ -154,6 +159,8 @@ def search_n(
     seed,
     sym_batch=1024,
     compact_sym=False,
+    ultra_sym=False,
+    cpu_top=4,
     use_homotopy=False,
     use_f64=False,
 ):
@@ -178,7 +185,8 @@ def search_n(
     if sym_batch > 0:
         t_sym0 = time.time()
         s_sym, z_sym, tags = sym_search_n(
-            n, batch_per_spec=sym_batch, top_k_per_spec=12, seed=seed + 777, compact=compact_sym
+            n, batch_per_spec=sym_batch, top_k_per_spec=12, seed=seed + 777,
+            compact=compact_sym, ultra=ultra_sym,
         )
         if len(s_sym):
             best_idx = int(np.argmax(s_sym))
@@ -264,16 +272,19 @@ def search_n(
     t_gpu = time.time() - t0
     print(f"  [n={n}] gpu gens done in {t_gpu:.1f}s, top5_gpu={[round(float(x),6) for x in elite_s[:5]]}", flush=True)
 
-    # Stage 1 polish: GPU-batched float64 Augmented Lagrangian on top 32 elites (~10s!)
-    cand_z = elite_z[: min(max(polish_k, 32), len(elite_z))]
+    # Stage 1 polish: GPU-batched float64 Augmented Lagrangian on top elites
+    cand_z = elite_z[: min(max(polish_k, 16), len(elite_z))]
     gpu_pol = gpu_alm_batch(cand_z, n, outer_iters=10, inner_steps=140, rho0=1e4)
-    # Stage 2 polish: exact SciPy CPU ALM on top 4 winners for 11-12 digit certification
-    top_k_cpu = min(4, len(gpu_pol))
-    polished = alm_polish_cpu_batch(
-        [r[2] for r in gpu_pol[:top_k_cpu]], n, iters=18, rho0=5e4, maxiter=1500, max_workers=top_k_cpu
-    )
-    if gpu_pol[0][0] > polished[0][0]:
-        polished.insert(0, gpu_pol[0])
+    # Stage 2 polish: exact SciPy CPU ALM on top winners for 10-12 digit certification
+    top_k_cpu = min(cpu_top, len(gpu_pol))
+    if top_k_cpu > 0:
+        polished = alm_polish_cpu_batch(
+            [r[2] for r in gpu_pol[:top_k_cpu]], n, iters=14, rho0=5e4, maxiter=1200, max_workers=top_k_cpu
+        )
+        if gpu_pol[0][0] > polished[0][0]:
+            polished.insert(0, gpu_pol[0])
+    else:
+        polished = gpu_pol
     best_s, best_v, best_z = polished[0]
 
     improved = best_s > old_s + 1e-11
@@ -318,6 +329,8 @@ if __name__ == "__main__":
     p.add_argument("--rounds", type=int, default=1, help="Number of upward/downward sweeps")
     p.add_argument("--sym-batch", type=int, default=1024, help="Batch size per symmetry group (0 to skip)")
     p.add_argument("--compact-sym", action="store_true", help="Use lean 6-7 highest-yield symmetry groups")
+    p.add_argument("--ultra-sym", action="store_true", help="Use 4-5 highest-yield symmetry groups for large n")
+    p.add_argument("--cpu-top", type=int, default=4, help="Top GPU-ALM winners to polish further on CPU")
     p.add_argument("--homotopy", action="store_true", help="Include circle-to-square homotopy wave")
     p.add_argument("--procs", type=int, default=min(16, os.cpu_count() or 8))
     p.add_argument("--seed", type=int, default=50000)
@@ -340,6 +353,8 @@ if __name__ == "__main__":
                 seed=args.seed + r * 100000 + n * 1000,
                 sym_batch=args.sym_batch,
                 compact_sym=args.compact_sym,
+                ultra_sym=args.ultra_sym,
+                cpu_top=args.cpu_top,
                 use_homotopy=args.homotopy,
                 use_f64=args.f64,
             )

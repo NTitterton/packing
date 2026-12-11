@@ -349,6 +349,49 @@ def multidomain_seed(n, rng):
     return np.concatenate([chosen[:, 0], chosen[:, 1], np.mod(t, np.pi / 2), [s_est * 0.75]])
 
 
+def vortex_seed(n, rng):
+    """Create a 3-fold (C3) staggered-block vortex seed (generalizing n=12, 27, 48, 60)."""
+    if n < 6:
+        return lattice_seed(n, rng)
+    per = n // 3
+    rem = n % 3
+    r_mid = max(2, int(round(np.sqrt(per))))
+    n_rows = int(rng.choice([max(2, r_mid - 1), r_mid, r_mid + 1]))
+    base_c = per // n_rows
+    extra = per % n_rows
+    rows = [base_c + (1 if r < extra else 0) for r in range(n_rows)]
+    if rng.random() < 0.5:
+        rows.reverse()
+
+    s0 = np.sqrt(2.598 * 0.88 / n) * rng.uniform(0.86, 1.02)
+    shift = 0.0 if rng.random() < 0.65 else rng.uniform(-0.15, 0.25)
+    pts = []
+    for r, ncols in enumerate(rows):
+        y = APO - (r + 0.5) * s0
+        x_left = (y + 0.5 * s0) / np.sqrt(3) - 1.0 + 0.5 * s0 + r * shift * s0
+        for c in range(ncols):
+            pts.append((x_left + c * s0, y, 0.0))
+
+    xs, ys, ts = [], [], []
+    for j in range(3):
+        a = j * 2.0 * np.pi / 3.0
+        ca, sa = np.cos(a), np.sin(a)
+        for px, py, pt in pts:
+            xs.append(ca * px - sa * py)
+            ys.append(sa * px + ca * py)
+            ts.append(pt + a)
+    for _ in range(rem):
+        xs.append(rng.normal(0.0, 0.08 * s0))
+        ys.append(rng.normal(0.0, 0.08 * s0))
+        ts.append(rng.uniform(0.0, np.pi / 2.0))
+
+    all_pts = _clamp_in_hex(np.stack([xs, ys], axis=1))
+    all_pts += rng.normal(0.0, 0.02 * s0, size=all_pts.shape)
+    all_pts = _clamp_in_hex(all_pts)
+    all_ts = np.mod(np.array(ts) + rng.normal(0.0, 0.02, size=n), np.pi / 2.0)
+    return np.concatenate([all_pts[:, 0], all_pts[:, 1], all_ts, [s0 * 0.90]])
+
+
 def symmetric_seed(n, rng):
     """Create a C2, C3, C6, or mirror-symmetric initial configuration."""
     sym = rng.choice(["c3", "c2", "mirror", "c6"])

@@ -10,7 +10,7 @@ os.environ.setdefault("XLA_PYTHON_CLIENT_MEM_FRACTION", "0.15")
 os.environ.setdefault("XLA_FLAGS", "--xla_cpu_multi_thread_eigen=false intra_op_parallelism_threads=1")
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 
-import argparse, json, time
+import argparse, gc, json, time
 import numpy as np
 
 
@@ -313,6 +313,7 @@ def search_n(
     _kernel_cache.clear()
     _cpu_polish_cache.clear()
     _cpu_alm_cache.clear()
+    gc.collect()
     return improved
 
 

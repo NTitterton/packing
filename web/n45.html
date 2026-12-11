@@ -74,8 +74,10 @@
           <button class="mode-btn" id="tabSlice" data-view="slice">2. Exact 135-D Energy Slice</button>
         </div>
         <div class="landscape-actions" id="mapActions">
-          <button class="pg-btn pg-btn-secondary" id="btnSelectBest">Focus Winner</button>
-          <button class="pg-btn pg-btn-secondary" id="btnSelectC3">Focus $C_3$ Vortex</button>
+          <button class="pg-btn pg-btn-secondary" id="btnZoomTrench">Zoom Trench</button>
+          <button class="pg-btn pg-btn-secondary" id="btnZoomIn">Zoom +</button>
+          <button class="pg-btn pg-btn-secondary" id="btnZoomOut">Zoom −</button>
+          <button class="pg-btn pg-btn-secondary" id="btnZoomReset">Reset</button>
           <button class="pg-btn pg-btn-secondary" id="btnTourIslands">Tour Islands</button>
         </div>
         <div class="landscape-actions hidden" id="sliceActions">
@@ -149,9 +151,12 @@
       <div class="card progress-chart-card">
         <div class="landscape-canvas-head">
           <span class="canvas-title">Progression Toward Friedman's SOTA ($1/s = 4.52942$)</span>
-          <span class="canvas-hint">Lower $1/s$ is tighter · dashed gold line = world record</span>
+          <div class="mode-toggle mode-toggle-sm" role="group" aria-label="Chart zoom mode">
+            <button class="mode-btn active" id="btnChartZoom" data-czoom="zoomed">Zoomed SOTA Race (4.529–4.533)</button>
+            <button class="mode-btn" id="btnChartFull" data-czoom="full">Full Scale (w/ Cold Islands)</button>
+          </div>
         </div>
-        <canvas id="progressCanvas" width="1080" height="280" aria-label="n=45 SOTA hunt progression chart"></canvas>
+        <canvas id="progressCanvas" width="1080" height="300" aria-label="n=45 SOTA hunt progression chart"></canvas>
       </div>
 
       <div class="method-grid">
@@ -225,8 +230,8 @@
     </div>
   </footer>
 
-  <script defer src="vendor/katex/katex.min.js"></script>
-  <script defer src="vendor/katex/contrib/auto-render.min.js"></script>
-  <script defer src="n45.js"></script>
+  <script src="vendor/katex/katex.min.js"></script>
+  <script src="vendor/katex/auto-render.min.js"></script>
+  <script src="n45.js"></script>
 </body>
 </html>

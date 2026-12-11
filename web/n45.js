@@ -265,14 +265,14 @@
     return out;
   }
 
-  function drawProgressionChart(canvas, bestInvs, sota) {
+  function drawProgressionChart(canvas, bestInvs, sota, zoomed) {
     const ctx = canvas.getContext("2d");
     const W = canvas.width, H = canvas.height;
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = "#080d1a";
     ctx.fillRect(0, 0, W, H);
 
-    const bars = [
+    const allBars = [
       { label: "Cold Mirror", val: 4.545383, color: "#f97316", tag: "Cold Island" },
       { label: "Cold 2-Dom", val: 4.543403, color: "#06b6d4", tag: "Cold Island" },
       { label: "Cold Neighb", val: 4.542244, color: "#84cc16", tag: "Cold Island" },
@@ -282,47 +282,54 @@
       { label: "Baseline", val: 4.532096, color: "#64748b", tag: "4-min Gym" },
       { label: "LNS 36g", val: 4.531564, color: "#38bdf8", tag: "Stage 1" },
       { label: "7-Island", val: 4.531442, color: "#0ea5e9", tag: "Stage 2" },
-      { label: "Fixed-s PT", val: bestInvs, color: "#10b981", tag: "Stage 3" },
+      { label: "PT Strike 1", val: 4.530094, color: "#34d399", tag: "Stage 3a (67s)" },
+      { label: "PT Strike 2", val: bestInvs, color: "#10b981", tag: "Stage 3b (Final)" },
     ];
 
-    const padL = 70, padR = 30, padT = 30, padB = 54;
+    const bars = zoomed ? allBars.slice(6) : allBars;
+
+    const padL = 78, padR = 36, padT = 34, padB = 56;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
-    const yMin = Math.min(sota - 0.0012, bestInvs - 0.0008);
-    const yMax = 4.5475;
+    const yMin = zoomed ? Math.min(sota - 0.00025, bestInvs - 0.00025) : Math.min(sota - 0.0012, bestInvs - 0.0008);
+    const yMax = zoomed ? 4.5326 : 4.5475;
     const toY = (v) => padT + plotH - ((v - yMin) / (yMax - yMin)) * plotH;
 
-    // Subtle horizontal grid
+    // Horizontal gridlines
     ctx.strokeStyle = "rgba(148,163,184,0.12)";
     ctx.lineWidth = 1;
     ctx.font = "12px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.fillStyle = "#94a3b8";
     ctx.textAlign = "right";
-    for (let v = 4.530; v <= 4.546; v += 0.004) {
+    const tickStart = zoomed ? 4.5295 : 4.530;
+    const tickEnd = zoomed ? 4.5325 : 4.546;
+    const tickStep = zoomed ? 0.0005 : 0.004;
+    for (let v = tickStart; v <= tickEnd + 1e-9; v += tickStep) {
       const y = toY(v);
       ctx.beginPath();
       ctx.moveTo(padL, y);
       ctx.lineTo(W - padR, y);
       ctx.stroke();
-      ctx.fillText(v.toFixed(3), padL - 10, y + 4);
+      ctx.fillText(v.toFixed(zoomed ? 4 : 3), padL - 10, y + 4);
     }
 
-    // Cold-inflation glass ceiling shaded band (4.540 - 4.5455)
-    const yCeilTop = toY(4.5456);
-    const yCeilBot = toY(4.5400);
-    ctx.fillStyle = "rgba(245, 158, 11, 0.07)";
-    ctx.fillRect(padL, yCeilTop, plotW * 0.62, yCeilBot - yCeilTop);
-    ctx.fillStyle = "rgba(251, 191, 36, 0.72)";
-    ctx.textAlign = "left";
-    ctx.font = "11px system-ui, sans-serif";
-    ctx.fillText("Fast-inflation glass ceiling (~4.540–4.545)", padL + 8, yCeilTop + 14);
+    if (!zoomed) {
+      const yCeilTop = toY(4.5456);
+      const yCeilBot = toY(4.5400);
+      ctx.fillStyle = "rgba(245, 158, 11, 0.07)";
+      ctx.fillRect(padL, yCeilTop, plotW * 0.56, yCeilBot - yCeilTop);
+      ctx.fillStyle = "rgba(251, 191, 36, 0.78)";
+      ctx.textAlign = "left";
+      ctx.font = "11px system-ui, sans-serif";
+      ctx.fillText("Fast-inflation glass ceiling (~4.540–4.545)", padL + 8, yCeilTop + 14);
+    }
 
     // SOTA dashed gold line
     const ySota = toY(sota);
     ctx.save();
     ctx.setLineDash([6, 5]);
     ctx.strokeStyle = "#f59e0b";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.moveTo(padL, ySota);
     ctx.lineTo(W - padR, ySota);
@@ -333,34 +340,50 @@
     ctx.font = "600 12px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.fillText(`Friedman SOTA = ${sota.toFixed(5)}`, W - padR - 4, ySota - 7);
 
-    // Draw bars/lollipops showing gap above SOTA
+    // Draw bars + connecting step trendline in zoomed mode
     const step = plotW / bars.length;
+    if (zoomed) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(16, 185, 129, 0.55)";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      bars.forEach((b, i) => {
+        const cx = padL + (i + 0.5) * step;
+        const y = toY(b.val);
+        if (i === 0) ctx.moveTo(cx, y);
+        else ctx.lineTo(cx, y);
+      });
+      ctx.stroke();
+      ctx.restore();
+    }
+
     bars.forEach((b, i) => {
       const cx = padL + (i + 0.5) * step;
       const y = toY(b.val);
-      const bw = Math.min(48, step * 0.52);
+      const bw = Math.min(zoomed ? 76 : 44, step * 0.52);
 
-      // Bar from SOTA line to bar value
       const top = Math.min(y, ySota);
       const h = Math.max(3, Math.abs(ySota - y));
-      ctx.fillStyle = b.color + "cc";
+      ctx.fillStyle = b.color + (zoomed ? "bb" : "cc");
       ctx.fillRect(cx - bw / 2, top, bw, h);
       ctx.strokeStyle = b.color;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.6;
       ctx.strokeRect(cx - bw / 2, top, bw, h);
 
-      // Value label
-      ctx.fillStyle = "#e2e8f0";
+      // Value + gap % label
+      ctx.fillStyle = "#f1f5f9";
       ctx.textAlign = "center";
-      ctx.font = "600 11px ui-monospace, SFMono-Regular, Menlo, monospace";
-      ctx.fillText(b.val.toFixed(4), cx, Math.min(y, ySota) - 7);
+      ctx.font = "600 11.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+      const gp = ((b.val - sota) / sota) * 100;
+      const lbl = zoomed ? `${b.val.toFixed(6)} (+${gp.toFixed(3)}%)` : b.val.toFixed(4);
+      ctx.fillText(lbl, cx, Math.min(y, ySota) - 8);
 
       // X axis label
       ctx.fillStyle = "#cbd5e1";
-      ctx.font = "600 11px system-ui, sans-serif";
+      ctx.font = "600 11.5px system-ui, sans-serif";
       ctx.fillText(b.label, cx, H - 28);
       ctx.fillStyle = "#64748b";
-      ctx.font = "10px system-ui, sans-serif";
+      ctx.font = "10.5px system-ui, sans-serif";
       ctx.fillText(b.tag, cx, H - 13);
     });
   }
@@ -399,8 +422,17 @@
     }
     document.getElementById("n45BasinCount").textContent = String(data.basins.length);
 
-    // Draw progression chart
-    drawProgressionChart(document.getElementById("progressCanvas"), data.best_invs, sota);
+    // Draw progression chart (default zoomed SOTA race)
+    const pCanvas = document.getElementById("progressCanvas");
+    let chartZoomed = true;
+    drawProgressionChart(pCanvas, data.best_invs, sota, chartZoomed);
+    document.querySelectorAll("[data-czoom]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        chartZoomed = btn.dataset.czoom === "zoomed";
+        document.querySelectorAll("[data-czoom]").forEach((b) => b.classList.toggle("active", b === btn));
+        drawProgressionChart(pCanvas, data.best_invs, sota, chartZoomed);
+      });
+    });
 
     // State
     let currentView = "map"; // "map" | "slice"
@@ -408,6 +440,9 @@
     let selectedBasin = data.basins[0];
     let hiddenIslands = new Set();
     let animId = null;
+
+    // 2D Map zoom/pan camera (in normalized map coordinates [-1.05, 1.05])
+    let mapCam = { cx: 0, cy: 0, zoom: 1.0 };
 
     // Slice cursor state (in u,v plane coordinates)
     const anchors = data.slice.anchors;
@@ -454,11 +489,21 @@
 
     function mapToPx(u, v) {
       const xs = data.topo.xs, ys = data.topo.ys;
-      const xMin = xs[0], xMax = xs[xs.length - 1];
-      const yMin = ys[0], yMax = ys[ys.length - 1];
+      const halfSpanX = (xs[xs.length - 1] - xs[0]) / (2 * mapCam.zoom);
+      const halfSpanY = (ys[ys.length - 1] - ys[0]) / (2 * mapCam.zoom);
       return [
-        ((u - xMin) / (xMax - xMin)) * lCanvas.width,
-        (1 - (v - yMin) / (yMax - yMin)) * lCanvas.height,
+        ((u - (mapCam.cx - halfSpanX)) / (2 * halfSpanX)) * lCanvas.width,
+        (1 - (v - (mapCam.cy - halfSpanY)) / (2 * halfSpanY)) * lCanvas.height,
+      ];
+    }
+
+    function pxToMap(px, py) {
+      const xs = data.topo.xs, ys = data.topo.ys;
+      const halfSpanX = (xs[xs.length - 1] - xs[0]) / (2 * mapCam.zoom);
+      const halfSpanY = (ys[ys.length - 1] - ys[0]) / (2 * mapCam.zoom);
+      return [
+        (mapCam.cx - halfSpanX) + (px / lCanvas.width) * (2 * halfSpanX),
+        (mapCam.cy - halfSpanY) + (1 - py / lCanvas.height) * (2 * halfSpanY),
       ];
     }
 
@@ -526,7 +571,18 @@
       lctx.clearRect(0, 0, W, H);
 
       if (currentView === "map") {
-        lctx.drawImage(topoBg, 0, 0);
+        // Draw zoomed/panned topographic background cleanly
+        const xs = data.topo.xs, ys = data.topo.ys;
+        const x0 = xs[0], x1 = xs[xs.length - 1], y0 = ys[0], y1 = ys[ys.length - 1];
+        const halfX = (x1 - x0) / (2 * mapCam.zoom);
+        const halfY = (y1 - y0) / (2 * mapCam.zoom);
+        const sx = ((mapCam.cx - halfX - x0) / (x1 - x0)) * topoBg.width;
+        const sy = (1 - (mapCam.cy + halfY - y0) / (y1 - y0)) * topoBg.height;
+        const sw = ((2 * halfX) / (x1 - x0)) * topoBg.width;
+        const sh = ((2 * halfY) / (y1 - y0)) * topoBg.height;
+        lctx.fillStyle = "#13192a";
+        lctx.fillRect(0, 0, W, H);
+        lctx.drawImage(topoBg, sx, sy, sw, sh, 0, 0, W, H);
 
         // Draw subtle island centroid labels
         const byIsl = {};
@@ -593,10 +649,14 @@
         });
 
         // Axis caption
-        lctx.fillStyle = "rgba(148, 163, 184, 0.7)";
+        lctx.fillStyle = "rgba(148, 163, 184, 0.75)";
         lctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
         lctx.textAlign = "left";
-        lctx.fillText(`MDS 2D variance explained: ${(data.mds_var_explained * 100).toFixed(1)}% · exact D₆ Hungarian distance`, 12, H - 10);
+        lctx.fillText(
+          `MDS 2D var: ${(data.mds_var_explained * 100).toFixed(1)}% · zoom ${mapCam.zoom.toFixed(1)}× · scroll to zoom, drag to pan`,
+          12,
+          H - 10
+        );
       } else {
         // Exact 135-D Energy Slice view
         lctx.drawImage(sliceBg, 0, 0);
@@ -691,14 +751,29 @@
       renderLandscape();
     }
 
-    // Pointer interaction on landscapeCanvas
+    // Pointer interaction + scroll zoom & drag pan on landscapeCanvas
     let isDragging = false;
+    let panStart = null;
     function handlePointer(e, isClick) {
       const rect = lCanvas.getBoundingClientRect();
       const px = ((e.clientX - rect.left) / rect.width) * lCanvas.width;
       const py = ((e.clientY - rect.top) / rect.height) * lCanvas.height;
 
       if (currentView === "map") {
+        if (isDragging && panStart && !isClick) {
+          const moved = Math.hypot(px - panStart.px, py - panStart.py);
+          if (moved > 3) {
+            const xs = data.topo.xs, ys = data.topo.ys;
+            const spanX = (xs[xs.length - 1] - xs[0]) / mapCam.zoom;
+            const spanY = (ys[ys.length - 1] - ys[0]) / mapCam.zoom;
+            const du = ((px - panStart.px) / lCanvas.width) * spanX;
+            const dv = ((py - panStart.py) / lCanvas.height) * spanY;
+            mapCam.cx = Math.max(-0.95, Math.min(0.95, panStart.cx - du));
+            mapCam.cy = Math.max(-0.95, Math.min(0.95, panStart.cy + dv));
+            renderLandscape();
+            return;
+          }
+        }
         let best = null, bestD2 = 28 * 28;
         for (const b of data.basins) {
           if (hiddenIslands.has(b.island)) continue;
@@ -726,12 +801,39 @@
       if (animId) { cancelAnimationFrame(animId); animId = null; }
       isDragging = true;
       lCanvas.setPointerCapture(e.pointerId);
+      if (currentView === "map") {
+        const rect = lCanvas.getBoundingClientRect();
+        panStart = {
+          px: ((e.clientX - rect.left) / rect.width) * lCanvas.width,
+          py: ((e.clientY - rect.top) / rect.height) * lCanvas.height,
+          cx: mapCam.cx,
+          cy: mapCam.cy,
+        };
+      }
       handlePointer(e, true);
     });
     lCanvas.addEventListener("pointermove", (e) => {
       if (currentView === "map" || isDragging) handlePointer(e, false);
     });
-    lCanvas.addEventListener("pointerup", () => { isDragging = false; });
+    lCanvas.addEventListener("pointerup", () => { isDragging = false; panStart = null; });
+    lCanvas.addEventListener("wheel", (e) => {
+      if (currentView !== "map") return;
+      e.preventDefault();
+      const rect = lCanvas.getBoundingClientRect();
+      const px = ((e.clientX - rect.left) / rect.width) * lCanvas.width;
+      const py = ((e.clientY - rect.top) / rect.height) * lCanvas.height;
+      const [uBefore, vBefore] = pxToMap(px, py);
+      const factor = e.deltaY < 0 ? 1.25 : 0.8;
+      mapCam.zoom = Math.max(1.0, Math.min(10.0, mapCam.zoom * factor));
+      if (mapCam.zoom <= 1.01) {
+        mapCam.cx = 0; mapCam.cy = 0; mapCam.zoom = 1.0;
+      } else {
+        const [uAfter, vAfter] = pxToMap(px, py);
+        mapCam.cx = Math.max(-0.95, Math.min(0.95, mapCam.cx + (uBefore - uAfter)));
+        mapCam.cy = Math.max(-0.95, Math.min(0.95, mapCam.cy + (vBefore - vAfter)));
+      }
+      renderLandscape();
+    }, { passive: false });
 
     // Tabs & Packing Color Mode buttons
     document.getElementById("tabMap").addEventListener("click", () => setView("map"));
@@ -745,14 +847,25 @@
       });
     });
 
-    // Map quick action buttons
-    document.getElementById("btnSelectBest").addEventListener("click", () => {
-      updateInspectorFromBasin(data.basins[0]);
+    // Map zoom & quick action buttons
+    document.getElementById("btnZoomTrench").addEventListener("click", () => {
+      const b0 = data.basins[0];
+      mapCam = { cx: b0.u, cy: b0.v, zoom: 3.6 };
+      updateInspectorFromBasin(b0);
       renderLandscape();
     });
-    document.getElementById("btnSelectC3").addEventListener("click", () => {
-      const c3 = data.basins.filter((b) => b.island === "cold_c3_vortex").sort((a, b) => a.invs - b.invs)[0];
-      if (c3) { updateInspectorFromBasin(c3); renderLandscape(); }
+    document.getElementById("btnZoomIn").addEventListener("click", () => {
+      mapCam.zoom = Math.min(10.0, mapCam.zoom * 1.45);
+      renderLandscape();
+    });
+    document.getElementById("btnZoomOut").addEventListener("click", () => {
+      mapCam.zoom = Math.max(1.0, mapCam.zoom / 1.45);
+      if (mapCam.zoom <= 1.02) { mapCam.cx = 0; mapCam.cy = 0; mapCam.zoom = 1.0; }
+      renderLandscape();
+    });
+    document.getElementById("btnZoomReset").addEventListener("click", () => {
+      mapCam = { cx: 0, cy: 0, zoom: 1.0 };
+      renderLandscape();
     });
     document.getElementById("btnTourIslands").addEventListener("click", () => {
       if (animId) { cancelAnimationFrame(animId); animId = null; }

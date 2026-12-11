@@ -19,8 +19,13 @@ def build():
     os.makedirs(os.path.join(DIST, "video"), exist_ok=True)
 
     # Copy static web assets
-    for name in ("index.html", "styles.css", "app.js", "playground.js", "playground-ui.js"):
+    for name in ("index.html", "n45.html", "styles.css", "app.js", "playground.js", "playground-ui.js", "n45.js"):
         shutil.copy2(os.path.join(WEB, name), os.path.join(DIST, name))
+
+    # Copy extra precomputed data assets (e.g. n45_landscape.json)
+    n45_data = os.path.join(WEB, "data", "n45_landscape.json")
+    if os.path.exists(n45_data):
+        shutil.copy2(n45_data, os.path.join(DIST, "data", "n45_landscape.json"))
 
     # Copy self-hosted vendor libraries (KaTeX CSS, JS, fonts)
     vendor_src = os.path.join(WEB, "vendor")

@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hunting SOTA at n = 45 — Hexpack</title>
+  <meta name="description" content="Multi-island cold-start exploration, Fixed-s GPU Parallel Tempering, and an interactive 2D loss-landscape explorer for packing 45 squares in a regular hexagon.">
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <div class="brand">
+        <a href="index.html" class="brand-link" aria-label="Back to Hexpack home">
+          <span class="hex-mark" aria-hidden="true">⬡</span>
+          <div>
+            <h1>Hexpack</h1>
+            <p class="subtitle">SOTA Hunt Case Study · <em>n</em> = 45 Squares in a Regular Hexagon</p>
+          </div>
+        </a>
+      </div>
+      <nav class="nav-links">
+        <a href="index.html">← Main Atlas</a>
+        <a href="index.html#playground">Draw &amp; Pack</a>
+        <a href="#landscape">2D Landscape</a>
+        <a href="#strategy">Strategy Log</a>
+        <a href="#math">Landscape Math</a>
+        <a href="https://github.com/NTitterton/packing" target="_blank" rel="noopener">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Hero KPIs -->
+    <section class="kpi-strip" aria-label="n=45 hunt metrics">
+      <div class="kpi-card">
+        <span class="kpi-label">Friedman SOTA Target</span>
+        <span class="kpi-value accent-gold">4.52942</span>
+        <span class="kpi-sub">84.43% density (Oct 2026)</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Our Best Certified (1/s)</span>
+        <span class="kpi-value accent-emerald" id="n45BestInvs">—</span>
+        <span class="kpi-sub" id="n45BestRatio">Loading…</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Gap to World Record</span>
+        <span class="kpi-value accent-cyan" id="n45Gap">—</span>
+        <span class="kpi-sub" id="n45GapAbs">136-D exact ALM certified</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Basins Mapped in 2D</span>
+        <span class="kpi-value" id="n45BasinCount">—</span>
+        <span class="kpi-sub">across 8 search islands</span>
+      </div>
+    </section>
+
+    <!-- Intro + Interactive 2D Loss Landscape -->
+    <section id="landscape" class="section">
+      <div class="section-head">
+        <h2>Interactive 2D Loss Landscape ($n = 45$, 135-D Space)</h2>
+        <p class="lead">
+          Why did six independent cold-start inflation islands all jam at $1/s \approx 4.540\text{–}4.545$, while Fixed-$s$
+          Parallel Tempering punched straight down toward $4.52942$? Explore the actual converged basins below in two
+          complementary 2D views—click any basin on the multi-island map, or drag across the exact 135-D overlap-energy slice
+          to watch the 45 squares slam through the mountain barrier between topologies in real time.
+        </p>
+      </div>
+
+      <div class="landscape-toolbar">
+        <div class="mode-toggle" role="group" aria-label="Landscape view mode">
+          <button class="mode-btn active" id="tabMap" data-view="map">1. Multi-Island Map ($D_6$ MDS)</button>
+          <button class="mode-btn" id="tabSlice" data-view="slice">2. Exact 135-D Energy Slice</button>
+        </div>
+        <div class="landscape-actions" id="mapActions">
+          <button class="pg-btn pg-btn-secondary" id="btnSelectBest">Focus Winner</button>
+          <button class="pg-btn pg-btn-secondary" id="btnSelectC3">Focus $C_3$ Vortex</button>
+          <button class="pg-btn pg-btn-secondary" id="btnTourIslands">Tour Islands</button>
+        </div>
+        <div class="landscape-actions hidden" id="sliceActions">
+          <button class="pg-btn pg-btn-secondary" id="btnWalkAB">Walk A → B Barrier</button>
+          <button class="pg-btn pg-btn-secondary" id="btnWalkAC">Walk A → C Barrier</button>
+          <button class="pg-btn pg-btn-secondary" id="btnJumpA">Snap to A (Best)</button>
+        </div>
+      </div>
+
+      <!-- Island Legend / Filter Pills (Map View) -->
+      <div class="island-pills" id="islandPills"></div>
+
+      <div class="landscape-grid">
+        <!-- Left: 2D Landscape Canvas -->
+        <div class="card landscape-canvas-card">
+          <div class="landscape-canvas-head">
+            <span class="canvas-title" id="leftCanvasTitle">Multi-Island Topographic Map ($D_6$ Optimal Transport MDS)</span>
+            <span class="canvas-hint" id="leftCanvasHint">Hover or click any basin to inspect</span>
+          </div>
+          <canvas id="landscapeCanvas" width="660" height="580" aria-label="2D loss landscape visualization"></canvas>
+          <div class="colorbar-row" id="colorbarRow">
+            <span id="cbMin">4.530 (Deep Trench)</span>
+            <div class="colorbar-grad" id="colorbarGrad"></div>
+            <span id="cbMax">4.560+ (Energy Ridge)</span>
+          </div>
+        </div>
+
+        <!-- Right: Live 45-Square Packing Inspector -->
+        <div class="card inspector-card">
+          <div class="landscape-canvas-head">
+            <span class="canvas-title" id="rightCanvasTitle">Selected Basin Packing</span>
+            <div class="mode-toggle mode-toggle-sm" role="group" aria-label="Packing color mode">
+              <button class="mode-btn active" data-pmode="orient">Orientation</button>
+              <button class="mode-btn" data-pmode="stress">Collision / Stress</button>
+              <button class="mode-btn" data-pmode="classic">Classic</button>
+            </div>
+          </div>
+          <canvas id="basinCanvas" width="520" height="520" aria-label="Selected 45-square packing"></canvas>
+          <div class="metrics-grid metrics-grid-compact">
+            <div class="metric">
+              <span class="m-label">Island / Regime</span>
+              <span class="m-val m-val-sm" id="inspIsland">—</span>
+            </div>
+            <div class="metric">
+              <span class="m-label">Hex Side ($1/s$)</span>
+              <span class="m-val" id="inspInvs">—</span>
+            </div>
+            <div class="metric">
+              <span class="m-label">Packing Ratio</span>
+              <span class="m-val accent-emerald" id="inspRatio">—</span>
+            </div>
+            <div class="metric">
+              <span class="m-label" id="inspExtraLabel">vs. Friedman SOTA</span>
+              <span class="m-val accent-gold" id="inspExtra">—</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Strategy Progression & Chart -->
+    <section id="strategy" class="section">
+      <div class="section-head">
+        <h2>The Four-Stage Hunt Strategy</h2>
+        <p class="lead">
+          Why we chose $n = 45$—it sits in a suspicious SOTA density dip ($84.43\%$, below $n = 44$'s $84.86\%$) right next
+          to the exact $C_3$ vortex at $n = 48$ ($87.39\%$)—and what each algorithmic paradigm taught us on DGX Spark's GB10 GPU.
+        </p>
+      </div>
+
+      <div class="card progress-chart-card">
+        <div class="landscape-canvas-head">
+          <span class="canvas-title">Progression Toward Friedman's SOTA ($1/s = 4.52942$)</span>
+          <span class="canvas-hint">Lower $1/s$ is tighter · dashed gold line = world record</span>
+        </div>
+        <canvas id="progressCanvas" width="1080" height="280" aria-label="n=45 SOTA hunt progression chart"></canvas>
+      </div>
+
+      <div class="method-grid">
+        <article class="card method-card">
+          <div class="step-badge">Stage 1 · 4.532096 → 4.531564</div>
+          <h3>Single-Archive LNS Ruin-and-Recreate</h3>
+          <p>
+            We started from our 4-minute baseline ($1/s = 4.532096$, $+0.059\%$) and built
+            <code>hunt_sota.py</code>: 36 generations of GPU Large Neighborhood Search (~85,000 L-BFGS packings) with
+            <code>ruin_disk</code> (ripping out 6–14 squares around bottlenecks), <code>ruin_wedge</code>, wall-frame seeds,
+            and $n+1, n+2, n+3$ drops from $n = 46, 47, 48$.
+          </p>
+          <p>
+            <strong>Lesson learned:</strong> Putting the existing $4.5320$ packing into a single shared archive let mutated clones
+            of that <em>one</em> topology dominate rank-based selection from generation 1, starving fresh basins like pure $C_3$ ($4.5439$).
+          </p>
+        </article>
+
+        <article class="card method-card">
+          <div class="step-badge">Stage 2 · 7 Cold Islands → 4.531442</div>
+          <h3>Isolated Multi-Island Cold Search</h3>
+          <p>
+            To eliminate greedy basin dominance, we launched <strong>6 completely cold-start islands</strong> (zero access to $4.5315$):
+            <code>cold_random</code>, <code>cold_c3_vortex</code>, <code>cold_mirror_band</code>, <code>cold_2dom_lattice</code>,
+            <code>cold_wall_frame</code>, and <code>cold_neighbors</code>, plus a 7th island pushing the current leader (~130,000 packings).
+          </p>
+          <p>
+            <strong>The glass ceiling:</strong> Every single cold island jammed in the exact same band:
+            $1/s \in [4.5402, 4.5454]$. Fast inflation ($s = 0.02 \to 0.215$ in 200 Adam steps) freezes the contact graph before
+            global grain boundaries can anneal out.
+          </p>
+        </article>
+
+        <article class="card method-card">
+          <div class="step-badge">Stage 3 · Paradigm Shift → Fixed-$s$ PT</div>
+          <h3>Fixed-$s$ GPU Parallel Tempering</h3>
+          <p>
+            Instead of inflating $s$ from scratch, we locked $s_{\text{target}} = 1/4.5285$ <em>strictly above SOTA</em> and minimized
+            pure well-conditioned overlap energy $E(\mathbf{q}; s_{\text{target}}) \to 0$ across <strong>2,048 parallel Markov chains</strong>:
+          </p>
+          <div class="math-block">$$P_{\text{swap}}(i,j) = \min\!\Bigl(1,\; \exp\!\bigl((\beta_i - \beta_j)(E_i - E_j)\bigr)\Bigr)$$</div>
+          <p>
+            Hot replicas ($T_{\max} = 3\times 10^{-4}$) melt through overlap mountains via Langevin noise and collision-guided LNS;
+            replica exchange funnels breakthroughs down to cold chains ($T_{\min} = 10^{-8}$) that quench to $E \to 0$, unlocking
+            an immediate jump to $1/s = 4.530094$ in 67 seconds and $1/s = 4.529842$ ($+0.0093\%$ from SOTA!) on Strike 2.
+          </p>
+        </article>
+
+        <article class="card method-card" id="math">
+          <div class="step-badge">How the 2D Landscape Works</div>
+          <h3>$D_6$ Optimal Transport &amp; Exact 135-D Slice</h3>
+          <p>
+            Square indices $1\dots 45$ are arbitrary and the hexagon has 12 dihedral symmetries ($D_6$). For the <strong>Multi-Island Map</strong>,
+            we compute the exact $D_6$-invariant Optimal Transport (Hungarian) distance between every pair of converged packings:
+          </p>
+          <div class="math-block">$$D_{ab} = \min_{g \in D_6}\min_{\pi \in S_{45}} \sqrt{\frac{1}{45}\sum_{i=1}^{45}\Bigl(\|\mathbf{p}_i^{(a)} - g(\mathbf{p}_{\pi(i)}^{(b)})\|^2 + w_\theta\sin^2\!\bigl(2(\theta_i^{(a)} - g(\theta_{\pi(i)}^{(b)}))\bigr)\Bigr)}$$</div>
+          <p>
+            Classical MDS embeds $D_{ab}$ into 2D. For the <strong>Exact 135-D Energy Slice</strong>, we align islands $B$ and $C$
+            onto $A$ via $D_6$ + Hungarian matching (unwrapping $\theta \bmod \tfrac{\pi}{2}$) and evaluate the true 135-D SAT energy
+            $E\bigl((1-\alpha-\beta)\mathbf{q}_A + \alpha\mathbf{q}_B + \beta\mathbf{q}_C;\, s_{\text{SOTA}}\bigr)$ on a $100\times 100$ GPU grid.
+          </p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span>Hexpack · $n = 45$ SOTA Hunt &amp; 2D Loss Landscape Explorer</span>
+      <span><a href="index.html">Back to Full $n = 1\text{–}100$ Atlas</a> · <a href="https://github.com/NTitterton/packing" target="_blank" rel="noopener">Source on GitHub</a></span>
+    </div>
+  </footer>
+
+  <script defer src="vendor/katex/katex.min.js"></script>
+  <script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+  <script defer src="n45.js"></script>
+</body>
+</html>

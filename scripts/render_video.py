@@ -777,17 +777,24 @@ def render_act5(data, out_path, poster_path):
 
 
 def render_act6(out_path):
-    """Act 6 (118-134s, 480f): Grand Finale Atlas Montage (n = 1 -> 70 & 100) + live density curve!"""
+    """Act 6 (118-134s, 480f): Grand Finale Atlas Montage (n = 1 -> 100) + full live density curve!"""
     proc = open_ffmpeg(out_path)
     n_frames = 16 * FPS
-    # Load all available results/*.json sorted by n
-    files = sorted(glob.glob("results/*.json"), key=lambda p: int(os.path.basename(p).split(".")[0]))
+    # Load all integer-named results/<n>.json sorted by n
+    files = [
+        p for p in glob.glob("results/*.json")
+        if os.path.basename(p).split(".")[0].isdigit()
+    ]
+    files = sorted(files, key=lambda p: int(os.path.basename(p).split(".")[0]))
     all_res = [json.load(open(f)) for f in files]
     all_ns = [r["n"] for r in all_res]
     all_ratios = [metrics(r["n"], r["s"])["ratio"] * 100.0 for r in all_res]
+    peak_idx = int(np.argmax(all_ratios))
+    peak_n, peak_r = all_ns[peak_idx], all_ratios[peak_idx]
+    over90 = sum(1 for r in all_ratios if r >= 90.0)
 
-    # Pick ~24 highlight packings spanning 1 -> max n (including all magic numbers!)
-    highlights = [1, 2, 3, 4, 5, 7, 9, 12, 15, 19, 21, 25, 27, 30, 33, 37, 42, 48, 52, 57, 60, 65, 69, 100]
+    # Pick 24 highlight packings spanning 1 -> 100 (same 16s duration, highlighting >90% giants!)
+    highlights = [1, 2, 3, 4, 5, 7, 12, 19, 21, 25, 27, 33, 37, 45, 48, 57, 60, 69, 75, 81, 82, 90, 92, 100]
     by_n = {r["n"]: r for r in all_res}
     seq = [by_n[k] for k in highlights if k in by_n]
 
@@ -803,37 +810,55 @@ def render_act6(out_path):
         fig, ax, ax_hud = setup_frame(
             5,
             rf"Packing Atlas: $n = 1 \to {max(all_ns)}$",
-            r"Every packing strictly feasible ($v = 0.00$) · Density climbs from $61.9\%$ to $88.9\%$ at magic 3-fold vortices",
+            rf"All {len(all_ns)} packings strictly feasible ($v = 0.00$) · Peak density ${peak_r:.1f}\%$ at $n = {peak_n}$ ({over90} packings $> 90\%$)",
             gt,
         )
         draw_hex(ax)
         polys = sq_polys(zk, nk)
         for i in range(nk):
             ax.add_patch(Polygon(polys[i], fc=orient_color(zk[2 * nk + i]), ec="#f8fafc",
-                                 lw=max(0.55, 1.4 - nk * 0.01), zorder=4))
+                                 lw=max(0.50, 1.4 - nk * 0.009), zorder=4))
 
         draw_metrics_card(ax_hud, nk, r["s"], 0.0, f"n = {nk} squares", f"Hex area = {metrics(nk, r['s'])['hex_area']:.3f}  ·  Strictly certified")
 
-        # Middle + bottom card combined into a gorgeous Density vs n chart!
+        # Middle + bottom card combined into a gorgeous full n=1..100 Density vs n chart!
         ax_d = fig.add_axes([0.628, 0.11, 0.325, 0.49], facecolor="#0c1324")
         ax_d.spines["top"].set_visible(False); ax_d.spines["right"].set_visible(False)
         ax_d.spines["left"].set_color("#334155"); ax_d.spines["bottom"].set_color("#334155")
         ax_d.tick_params(colors=MUTED, labelsize=9.5)
-        ax_d.set_xlim(0, max(all_ns) + 3); ax_d.set_ylim(58, 92)
+        ax_d.set_xlim(0, max(all_ns) + 4); ax_d.set_ylim(56, 94.5)
         ax_d.set_xlabel("Number of squares (n)", color=MUTED, fontsize=10)
         ax_d.set_ylabel("Packing ratio (%)", color=MUTED, fontsize=10)
         ax_d.grid(True, color="#1e293b", lw=0.8, alpha=0.6)
+        # Subtle 90% milestone reference line
+        ax_d.axhline(90.0, color=EMERALD, ls="--", lw=1.1, alpha=0.55, zorder=2)
+        ax_d.text(3.0, 90.7, "90% threshold", color=EMERALD, fontsize=8.5, alpha=0.82, fontweight="bold")
         # Plot up to current nk
         vis = [i for i, nn in enumerate(all_ns) if nn <= nk]
         if vis:
-            ax_d.plot([all_ns[i] for i in vis], [all_ratios[i] for i in vis], color=CYAN, lw=2.0)
-            ax_d.scatter([all_ns[i] for i in vis], [all_ratios[i] for i in vis], color=BLUE, s=18, zorder=4)
+            vx = [all_ns[i] for i in vis]
+            vy = [all_ratios[i] for i in vis]
+            ax_d.fill_between(vx, 56, vy, color=CYAN, alpha=0.11, zorder=2)
+            ax_d.plot(vx, vy, color=CYAN, lw=2.0, zorder=3)
+            # Highlight >90% points in emerald, others in blue
+            c_pts = [EMERALD if v >= 90.0 else BLUE for v in vy]
+            ax_d.scatter(vx, vy, c=c_pts, s=16, zorder=4)
             cur_r = metrics(nk, r["s"])["ratio"] * 100.0
             ax_d.scatter([nk], [cur_r], color=GOLD, s=95, ec="#ffffff", lw=1.5, zorder=8)
-            ax_d.annotate(f"n={nk} ({cur_r:.1f}%)", xy=(nk, cur_r),
-                          xytext=(max(5, nk - 16), min(90, cur_r + 3.2)),
-                          color=GOLD, fontsize=10, fontweight="bold")
-        ax_d.set_title("PACKING DENSITY ACROSS THE ATLAS", color=MUTED, fontsize=9.5, fontweight="bold", loc="left", pad=6)
+            tx = nk - 32 if nk > 64 else (nk + 5 if nk < 22 else nk - 12)
+            ty = cur_r - 8.2 if cur_r > 84.5 else cur_r + 3.8
+            ax_d.annotate(
+                f"n={nk} ({cur_r:.1f}%)",
+                xy=(nk, cur_r),
+                xytext=(max(5, min(tx, 66)), max(59, min(ty, 91.5))),
+                color=GOLD,
+                fontsize=9.8,
+                fontweight="bold",
+                bbox=dict(boxstyle="round,pad=0.25", fc="#080d1a", ec=GOLD, lw=0.9, alpha=0.92),
+                arrowprops=dict(arrowstyle="-", color=GOLD, lw=1.1, alpha=0.8),
+                zorder=12,
+            )
+        ax_d.set_title("PACKING DENSITY ACROSS ALL 100 PACKINGS", color=MUTED, fontsize=9.5, fontweight="bold", loc="left", pad=6)
 
         fig.canvas.draw()
         proc.stdin.write(np.asarray(fig.canvas.buffer_rgba()).tobytes())
@@ -865,8 +890,12 @@ if __name__ == "__main__":
     t0 = time.time()
     os.makedirs("web/video", exist_ok=True)
     os.makedirs("video_work", exist_ok=True)
-    with Pool(6) as pool:
-        segs = pool.map(_run_act, [1, 2, 3, 4, 5, 6])
+    if "--act6-only" in sys.argv:
+        render_act6("video_work/act6.mp4")
+        segs = [f"video_work/act{i}.mp4" for i in range(1, 7)]
+    else:
+        with Pool(6) as pool:
+            segs = pool.map(_run_act, [1, 2, 3, 4, 5, 6])
     concat_file = "video_work/concat.txt"
     with open(concat_file, "w") as f:
         for s in segs:

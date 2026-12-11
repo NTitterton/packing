@@ -22,9 +22,10 @@
         <a href="#video">Visualization</a>
         <a href="#explorer">Explorer</a>
         <a href="#playground">Draw &amp; Pack</a>
-        <a href="n45.html" class="nav-pill-highlight">n = 45 Hunt</a>
         <a href="#method">How It Works</a>
         <a href="#results">All Packings</a>
+        <span class="nav-sep" aria-hidden="true"></span>
+        <a href="n45.html" class="nav-pill-highlight">n = 45 Hunt →</a>
         <a href="https://github.com/NTitterton/packing" target="_blank" rel="noopener">GitHub ↗</a>
       </nav>
     </div>
@@ -336,23 +337,36 @@
           </ul>
         </article>
 
-        <article class="card method-card span-2">
+        <article class="card method-card">
           <div class="step-num">05</div>
-          <h3>Augmented Lagrangian Polish &amp; Strict Feasibility Certification</h3>
+          <h3>Augmented Lagrangian Polish &amp; Certification</h3>
           <p>
             Ramping a plain quadratic penalty to $\mu = 10^9$ creates a $10^9$ Hessian condition number, causing L-BFGS to
-            stall along sliding contacts (often $0.0005\text{–}0.003$ short of the true optimum). Switching to
-            <strong>Augmented Lagrangian (ALM)</strong> resolves this completely:
+            stall along sliding contacts. Switching to <strong>Augmented Lagrangian (ALM)</strong> resolves this completely:
           </p>
           <div class="eq-box">
-            $$\mathcal{L}(z, u;\, \rho) = -\frac{s}{\rho} + \frac{1}{2}\sum_{k} \max\bigl(0,\, u_k + c_k(z)\bigr)^2, \qquad u_k \leftarrow \max\bigl(0,\, u_k + c_k(z)\bigr)$$
+            $$\mathcal{L}(z, u;\, \rho) = -\frac{s}{\rho} + \frac{1}{2}\sum_{k} \max\bigl(0,\, u_k + c_k(z)\bigr)^2$$
           </div>
           <p>
-            Scaled dual multipliers $u_k$ enforce $\sim 10^{-11}$ feasibility at moderate $\rho \approx 10^4\text{–}10^7$,
-            letting L-BFGS glide along active contacts—snapping $n = 21$, $n = 27$ ($\tfrac{9+7\sqrt{3}}{6}$), and $n = 28$ straight onto SOTA.
-            Finally, every reported $s$ is certified via
-            $s_{\text{cert}} = s - 2 \max(v, 0)$, where $v = \max_k c_k(z)$.
-            Because every constraint has derivative $\ge \tfrac{1}{2}$ with respect to $s$, this guarantees numerical feasibility ($v \le 0$).
+            Dual updates $u_k \leftarrow \max(0,\, u_k + c_k(z))$ enforce $\sim 10^{-11}$ feasibility at moderate
+            $\rho \approx 10^4\text{–}10^7$—snapping $n = 21, 27, 28, 33$ straight onto SOTA. Every reported $s$ is then
+            certified via $s_{\text{cert}} = s - 2\max(v, 0)$, guaranteeing numerical feasibility ($v \le 0$).
+          </p>
+        </article>
+
+        <article class="card method-card">
+          <div class="step-num">06</div>
+          <h3>Breaking Glass Ceilings: Fixed-$s$ PT &amp; Crystallization</h3>
+          <p>
+            At frustrated sizes like $n = 45$, fast inflation ($s = 0.02 \to 0.215$ in 200 steps) freezes the contact graph
+            into polycrystalline defects. To escape that ceiling, we added two statistical-physics engines on DGX Spark:
+          </p>
+          <ul>
+            <li><strong>Fixed-$s$ GPU Parallel Tempering:</strong> lock $s$ strictly above SOTA and drive pure overlap energy $E(\mathbf{q}; s) \to 0$ across 2,048 chains with Metropolis replica exchange—tunneling squares directly over energy barriers.</li>
+            <li><strong>Slow Tetratic Crystallization:</strong> grow $s$ gradually from a warm liquid with neighbor alignment $\cos\bigl(4(\theta_i - \theta_j)\bigr)$ annealed to zero so defect-free crystal blocks nucleate naturally.</li>
+          </ul>
+          <p class="method-cta">
+            <a href="n45.html" class="cta-inline">Explore the interactive 2D loss landscape for $n = 45$ →</a>
           </p>
         </article>
       </div>

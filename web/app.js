@@ -432,8 +432,8 @@
 
     el("nSlider").max = String(packings.length - 1);
 
-    // Quick-pick iconic magic numbers
-    const picks = [7, 12, 19, 27, 37, 48, 57, 60, 69, 100];
+    // Quick-pick iconic magic numbers & >90% giants
+    const picks = [7, 12, 19, 27, 33, 37, 45, 48, 60, 82, 90, 100];
     const qp = el("quickPicks");
     for (const targetN of picks) {
       const idx = packings.findIndex((p) => p.n === targetN);

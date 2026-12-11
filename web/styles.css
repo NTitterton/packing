@@ -55,9 +55,15 @@ code {
 }
 .brand h1 { margin: 0; font-size: 1.35rem; letter-spacing: -0.02em; }
 .subtitle { margin: 0; font-size: 0.88rem; color: var(--muted); }
-.nav-links { display: flex; gap: 18px; flex-wrap: wrap; font-size: 0.92rem; }
-.nav-links a { color: #cbd5e1; font-weight: 500; }
+.nav-links { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; font-size: 0.91rem; }
+.nav-links a { color: #cbd5e1; font-weight: 500; transition: color 0.15s ease; }
 .nav-links a:hover { color: var(--cyan); text-decoration: none; }
+.nav-sep {
+  width: 1px;
+  height: 18px;
+  background: rgba(148, 163, 184, 0.26);
+  margin: 0 2px;
+}
 
 .section { margin: 44px 0; }
 .section-head { margin-bottom: 18px; }
@@ -69,10 +75,29 @@ code {
   gap: 14px; margin: 26px 0 34px;
 }
 .kpi-card, .card {
-  background: var(--surface);
+  background: linear-gradient(180deg, rgba(22, 34, 61, 0.42) 0%, var(--surface) 100%);
   border: 1px solid var(--border);
   border-radius: 14px;
+  transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
 }
+.kpi-card:hover {
+  border-color: rgba(56, 189, 248, 0.4);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+}
+.method-card:hover {
+  border-color: rgba(56, 189, 248, 0.38);
+}
+.method-cta { margin-top: 12px; margin-bottom: 0; }
+.cta-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--emerald);
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+.cta-inline:hover { color: #6ee7b7; text-decoration: underline; }
 .kpi-card {
   padding: 16px 18px;
   display: flex; flex-direction: column; gap: 3px;
@@ -273,14 +298,21 @@ code {
 /* n=45 SOTA Hunt & 2D Loss Landscape Explorer */
 .brand-link { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
 .nav-links a.nav-pill-highlight {
-  color: #10b981;
-  border: 1px solid rgba(16, 185, 129, 0.35);
-  background: rgba(16, 185, 129, 0.1);
-  padding: 4px 10px;
+  color: #34d399;
+  border: 1px solid rgba(52, 211, 153, 0.38);
+  background: rgba(16, 185, 129, 0.11);
+  padding: 5px 12px;
   border-radius: 999px;
   font-weight: 600;
+  font-size: 0.86rem;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
-.nav-links a.nav-pill-highlight:hover { background: rgba(16, 185, 129, 0.2); }
+.nav-links a.nav-pill-highlight:hover {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(52, 211, 153, 0.7);
+  box-shadow: 0 0 14px rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+}
 .hidden { display: none !important; }
 
 .landscape-toolbar {

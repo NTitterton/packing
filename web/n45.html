@@ -21,11 +21,11 @@
         </a>
       </div>
       <nav class="nav-links">
-        <a href="index.html">← Main Atlas</a>
-        <a href="index.html#playground">Draw &amp; Pack</a>
         <a href="#landscape">2D Landscape</a>
         <a href="#strategy">Strategy Log</a>
         <a href="#math">Landscape Math</a>
+        <span class="nav-sep" aria-hidden="true"></span>
+        <a href="index.html" class="nav-pill-highlight">← Main Atlas</a>
         <a href="https://github.com/NTitterton/packing" target="_blank" rel="noopener">GitHub ↗</a>
       </nav>
     </div>
@@ -186,7 +186,9 @@
           <p>
             <strong>The glass ceiling:</strong> Every single cold island jammed in the exact same band:
             $1/s \in [4.5402, 4.5454]$. Fast inflation ($s = 0.02 \to 0.215$ in 200 Adam steps) freezes the contact graph before
-            global grain boundaries can anneal out.
+            global grain boundaries can anneal out. Switching to <strong>Slow Tetratic Liquid-Crystal Growth</strong>
+            ($\cos(4(\theta_i-\theta_j))$ annealed to zero over 14 density stages) later shattered this cold-start ceiling,
+            nucleating a defect-free single-crystal interior at $1/s = 4.534555$ from scratch!
           </p>
         </article>
 

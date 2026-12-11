@@ -96,8 +96,62 @@ def optimize(z0, n, mus=(10, 100, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9), maxiter=30
     return z
 
 
+def _constraints(z, n):
+    """Vector of all inequality constraints c_k(z) <= 0 (hexagon containment + pairwise SAT)."""
+    x, y, t, s = unpack(z, n)
+    c, sn = jnp.cos(t), jnp.sin(t)
+    cen = jnp.stack([x, y], 1)
+    u = jnp.stack([c, sn], 1); v = jnp.stack([-sn, c], 1)
+    ext = 0.5 * s * (jnp.abs(u @ NORMALS.T) + jnp.abs(v @ NORMALS.T))
+    c_hex = (cen @ NORMALS.T + ext - APO).ravel()
+    if n <= 1:
+        return c_hex
+    i, j = np.triu_indices(n, 1)
+    d = cen[j] - cen[i]
+    axes = jnp.stack([u[i], v[i], u[j], v[j]], 1)
+    h = lambda a, k: 0.5 * s * (jnp.abs(jnp.sum(a * u[k][:, None], -1)) + jnp.abs(jnp.sum(a * v[k][:, None], -1)))
+    ov = h(axes, i) + h(axes, j) - jnp.abs(jnp.sum(axes * d[:, None], -1))
+    return jnp.concatenate([c_hex, jnp.min(ov, 1)])
+
+
+_alm_cache = {}
+def _alm_fns(n):
+    if n not in _alm_cache:
+        c_fn = jax.jit(lambda z: _constraints(z, n))
+        def alm_f(z, lam, rho):
+            c = _constraints(z, n)
+            return -z[3 * n] + (0.5 / rho) * jnp.sum(jnp.maximum(0.0, lam + rho * c) ** 2)
+        _alm_cache[n] = (c_fn, jax.jit(jax.value_and_grad(alm_f)))
+    return _alm_cache[n]
+
+
+def alm_polish(z0, n, iters=18, rho0=1e4, maxiter=1500):
+    """Augmented Lagrangian polish: avoids mu=1e10 ill-conditioning and glides along active contacts."""
+    c_fn, vg = _alm_fns(n)
+    z = np.array(z0, float, copy=True)
+    m = len(c_fn(jnp.asarray(z)))
+    lam = np.zeros(m)
+    rho = float(rho0)
+    best_s, best_z = certify(z, n)[0], z.copy()
+    for it in range(iters):
+        lj, rj = jnp.asarray(lam), jnp.float64(rho)
+        fun = lambda zz: tuple(np.asarray(o, float) for o in vg(jnp.asarray(zz), lj, rj))
+        r = minimize(fun, z, jac=True, method="L-BFGS-B", options=dict(maxiter=maxiter, maxcor=40, ftol=1e-16, gtol=1e-12))
+        z = r.x
+        cv = np.asarray(c_fn(jnp.asarray(z)))
+        lam = np.maximum(0.0, lam + rho * cv)
+        if np.max(cv) > 1e-10 and it % 3 == 2:
+            rho = min(rho * 4.0, 1e9)
+        sc, _ = certify(z, n)
+        if sc > best_s:
+            best_s, best_z = sc, z.copy()
+    return best_z
+
+
 def polish(z0, n, mus=(1e6, 1e7, 1e8, 1e9, 1e10), maxiter=3000):
-    return optimize(z0, n, mus=mus, maxiter=maxiter)
+    z = optimize(z0, n, mus=mus, maxiter=maxiter)
+    z_alm = alm_polish(z, n)
+    return z_alm if certify(z_alm, n)[0] > certify(z, n)[0] else z
 
 
 def certify(z, n):

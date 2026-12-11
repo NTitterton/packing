@@ -13,18 +13,21 @@ Goal: maximize the square side `s` (equivalently, minimize the unit-square hexag
   `(n+1)` deletions, tilted square lattices, and symmetric (`C2`/`C3`/`C6`/mirror) seeds. Perturbation moves
   include local cluster shakes, global shakes, teleporting squares into the largest empty gaps, angle rotations,
   and swaps, with fast screening (`mu` up to 3e5) and high-precision polishing (`mu` up to 1e10).
-- **GPU population basin-hopping + symmetry search (`gpu_search.py`, `hexpack/sym.py`)**: runs `jax.vmap`
-  batches of 1,024–2,048 packings in parallel on CUDA GPUs (Adam inflation + scaled backtracking L-BFGS +
-  `float64` refinement), searches reduced symmetry subspaces (`C6`, `C3`, `C2`, `D1v`, `D1h`, `D2`) before
-  lifting to unconstrained basin-hopping, and finishes with single-process `float64` CPU polishing.
+- **GPU population basin-hopping + symmetry + ALM (`gpu_search.py`, `hexpack/sym.py`, `polish_all.py`)**:
+  runs `jax.vmap` batches of 1,024–2,048 packings in parallel on CUDA GPUs (Adam inflation + `1/μ`-scaled
+  backtracking L-BFGS + `float64` refinement), searches reduced symmetry subspaces (`C6`, `C3`, `C2`, `D1v`,
+  `D1h`, `D2`) and circle-to-square rounding homotopy before lifting to unconstrained basin-hopping with
+  stress-directed bottleneck kicks and geometric half-space crossover, and finishes with exact `float64`
+  Augmented Lagrangian polishing (`alm_polish`).
 - Reported `s` is shrunk by `2 * max violation` so it is numerically strictly feasible.
-- Sanity: n=1 gives 3-√3 = 1.26795, n=3 gives √3-1 = 0.73205.
+- Sanity: n=1 gives 3-√3 = 1.26795, n=3 gives √3-1 = 0.73205, n=25 gives 1/(2√3), n=27 gives 6/(9+7√3).
 
 ## Usage
 ```
 python3 -m venv .venv && .venv/bin/pip install numpy scipy jax matplotlib optax
 .venv/bin/python run.py 11 --seeds 200                              # random multi-start search
 .venv/bin/python hop.py 6-20 --walkers 24 --steps 40                # CPU basin-hopping search
-.venv/bin/python gpu_search.py 21-30 --sym-batch 1024 --gens 12     # GPU symmetry + basin-hopping
+.venv/bin/python gpu_search.py 21-35 --sym-batch 1536 --gens 14     # GPU symmetry + basin-hopping + ALM
+.venv/bin/python polish_all.py --iters 24                           # Augmented Lagrangian polish on results/*.json
 .venv/bin/python report.py --redraw                                 # redraw PNGs & rebuild README
 ```

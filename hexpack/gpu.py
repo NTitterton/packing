@@ -16,7 +16,9 @@ _ANG = np.radians(30 + 60 * np.arange(6))
 _NORMALS_NP = np.stack([np.cos(_ANG), np.sin(_ANG)], axis=1)
 
 _kernel_cache = {}
+_homotopy_cache = {}
 _cpu_polish_cache = {}
+_cpu_alm_cache = {}
 
 
 def _gpu_device():
@@ -265,6 +267,241 @@ def polish_cpu_batch(z_batch, n, mus=(1e5, 1e6, 1e7, 1e8, 1e9), maxiter=1200, ma
             v = float(vf(jax.device_put(np.asarray(z, dtype=np.float64), cpu)))
             s_cert = max(0.0, float(z[3 * n]) - 2.0 * max(v, 0.0))
             return s_cert, v, z.tolist()
+
+    with ThreadPoolExecutor(max_workers=min(max_workers, len(z_batch))) as ex:
+        results = list(ex.map(one, z_batch))
+    results.sort(key=lambda r: -r[0])
+    return results
+
+
+def _make_homotopy_kernels(n, adam_steps=180, lbfgs_steps=160, memory_size=10, dtype=jnp.float32):
+    normals = jnp.asarray(_NORMALS_NP, dtype=dtype)
+    apo = jnp.asarray(APO, dtype=dtype)
+    idx_i, idx_j = np.triu_indices(n, 1)
+    idx_i = jnp.asarray(idx_i)
+    idx_j = jnp.asarray(idx_j)
+    half = jnp.asarray(0.5, dtype=dtype)
+    eps = jnp.asarray(1e-10, dtype=dtype)
+    s_min = jnp.asarray(0.01, dtype=dtype)
+    s_max = jnp.asarray(1.5, dtype=dtype)
+
+    def rounded_penalty_one(z, alpha):
+        x, y, t, s = z[:n], z[n:2 * n], z[2 * n:3 * n], z[3 * n]
+        s_in = (jnp.asarray(1.0, dtype=dtype) - alpha) * s
+        r = half * alpha * s
+        c, sn = jnp.cos(t), jnp.sin(t)
+        cen = jnp.stack([x, y], axis=1)
+        u = jnp.stack([c, sn], axis=1)
+        v = jnp.stack([-sn, c], axis=1)
+        ext = half * s_in * (jnp.abs(u @ normals.T) + jnp.abs(v @ normals.T)) + r
+        pen = jnp.sum(jax.nn.relu(cen @ normals.T + ext - apo) ** 2)
+        if n > 1:
+            d = cen[idx_j] - cen[idx_i]
+            d_hat = d / jnp.sqrt(jnp.sum(d * d, axis=-1, keepdims=True) + eps)
+            axes = jnp.stack([u[idx_i], v[idx_i], u[idx_j], v[idx_j], d_hat], axis=1)
+            hi = half * s_in * (
+                jnp.abs(jnp.sum(axes * u[idx_i][:, None, :], axis=-1))
+                + jnp.abs(jnp.sum(axes * v[idx_i][:, None, :], axis=-1))
+            ) + r
+            hj = half * s_in * (
+                jnp.abs(jnp.sum(axes * u[idx_j][:, None, :], axis=-1))
+                + jnp.abs(jnp.sum(axes * v[idx_j][:, None, :], axis=-1))
+            ) + r
+            ov = hi + hj - jnp.abs(jnp.sum(axes * d[:, None, :], axis=-1))
+            pen = pen + jnp.sum(jax.nn.relu(jnp.min(ov, axis=1)) ** 2)
+        return pen
+
+    @jax.jit
+    def adam_h(zb, mu, lr, alpha):
+        opt = optax.adam(lr)
+
+        def one(z):
+            st = opt.init(z)
+
+            def body(carry, _):
+                zz, state = carry
+                g = jax.grad(lambda w: -w[3 * n] + mu * rounded_penalty_one(w, alpha))(zz)
+                upd, new_state = opt.update(g, state, zz)
+                zz_next = zz + upd
+                zz_next = zz_next.at[3 * n].set(jnp.clip(zz_next[3 * n], s_min, s_max))
+                ok = jnp.all(jnp.isfinite(zz_next))
+                return (jnp.where(ok, zz_next, zz), new_state), None
+
+            (z_out, _), _ = jax.lax.scan(body, (z, st), None, length=adam_steps)
+            return z_out
+
+        return jax.vmap(one)(zb)
+
+    opt_l = optax.lbfgs(
+        memory_size=memory_size,
+        linesearch=optax.scale_by_backtracking_linesearch(
+            max_backtracking_steps=16, decrease_factor=0.5, increase_factor=1.5, store_grad=False
+        ),
+    )
+
+    @jax.jit
+    def lbfgs_h(zb, mu, alpha):
+        inv_mu = jnp.asarray(1.0, dtype=dtype) / mu
+
+        def one(z):
+            def loss_fn(w):
+                return -inv_mu * w[3 * n] + rounded_penalty_one(w, alpha)
+
+            vg = jax.value_and_grad(loss_fn)
+            st = opt_l.init(z)
+
+            def body(carry, _):
+                zz, state = carry
+                val, grad = vg(zz)
+                upd, new_state = opt_l.update(
+                    grad, state, zz, value=val, grad=grad, value_fn=loss_fn
+                )
+                zz_next = zz + upd
+                zz_next = zz_next.at[3 * n].set(jnp.clip(zz_next[3 * n], s_min, s_max))
+                ok = jnp.all(jnp.isfinite(zz_next))
+                return (jnp.where(ok, zz_next, zz), new_state), None
+
+            (z_out, _), _ = jax.lax.scan(body, (z, st), None, length=lbfgs_steps)
+            return z_out
+
+        return jax.vmap(one)(zb)
+
+    return adam_h, lbfgs_h
+
+
+def homotopy_optimize(
+    z0_batch,
+    n,
+    alphas=(1.0, 0.55, 0.25, 0.08, 0.0),
+    refine_top_k=128,
+    refine_mus=(1e5, 1e6),
+):
+    """Circle-to-square homotopy on GPU: inflate circles (alpha=1) and smoothly sharpen corners to exact squares (alpha=0)."""
+    dev = _gpu_device()
+    key = (n, 180, 160, 10)
+    if key not in _homotopy_cache:
+        _homotopy_cache[key] = _make_homotopy_kernels(n, adam_steps=180, lbfgs_steps=160, memory_size=10, dtype=jnp.float32)
+    adam_h, lbfgs_h = _homotopy_cache[key]
+
+    z = jax.device_put(jnp.asarray(z0_batch, dtype=jnp.float32), dev)
+    # Stage 1: inflate circles cleanly from tiny s
+    z = adam_h(z, jax.device_put(jnp.float32(15.0), dev), jax.device_put(jnp.float32(2e-2), dev), jax.device_put(jnp.float32(alphas[0]), dev))
+    z = lbfgs_h(z, jax.device_put(jnp.float32(200.0), dev), jax.device_put(jnp.float32(alphas[0]), dev))
+    # Stage 2: smoothly morph circles -> rounded squares -> sharp squares
+    mus = (400.0, 1.5e3, 6e3, 2e4)
+    for alpha, mu in zip(alphas[1:], mus):
+        z = lbfgs_h(z, jax.device_put(jnp.float32(mu), dev), jax.device_put(jnp.float32(alpha), dev))
+
+    # Evaluate exact sharp-square feasibility and refine top_k in float64 on GPU
+    key32 = (n, 200, 200, 12, False)
+    if key32 not in _kernel_cache:
+        _kernel_cache[key32] = _make_kernels(n, adam_steps=200, lbfgs_steps=200, memory_size=12, dtype=jnp.float32)
+    _, _, eval32 = _kernel_cache[key32]
+    sc32, _ = eval32(z)
+    jax.block_until_ready(sc32)
+
+    s_np = np.asarray(sc32, dtype=np.float64)
+    z_np = np.asarray(z, dtype=np.float64)
+    score = np.where(np.isfinite(s_np), s_np, -1.0)
+    k = min(refine_top_k, len(z_np))
+    top_idx = np.argpartition(-score, k - 1)[:k]
+
+    key64 = (n, 200, 200, 12, True)
+    if key64 not in _kernel_cache:
+        _kernel_cache[key64] = _make_kernels(n, adam_steps=200, lbfgs_steps=200, memory_size=12, dtype=jnp.float64)
+    _, lbfgs64, eval64 = _kernel_cache[key64]
+    zt = jax.device_put(jnp.asarray(z_np[top_idx], dtype=jnp.float64), dev)
+    for mu in refine_mus:
+        zt = lbfgs64(zt, jax.device_put(jnp.float64(mu), dev))
+    sc64, v64 = eval64(zt)
+    jax.block_until_ready(sc64)
+    return (
+        np.asarray(sc64, dtype=np.float64),
+        np.asarray(v64, dtype=np.float64),
+        np.asarray(zt, dtype=np.float64),
+    )
+
+
+def _cpu_alm_fns(n):
+    if n not in _cpu_alm_cache:
+        cpu = _cpu_device()
+        with jax.default_device(cpu):
+            normals = jnp.asarray(_NORMALS_NP, dtype=jnp.float64)
+            apo = jnp.asarray(APO, dtype=jnp.float64)
+            idx_i, idx_j = np.triu_indices(n, 1)
+            idx_i = jnp.asarray(idx_i)
+            idx_j = jnp.asarray(idx_j)
+
+            def constraints_one(z):
+                x, y, t, s = z[:n], z[n:2 * n], z[2 * n:3 * n], z[3 * n]
+                c, sn = jnp.cos(t), jnp.sin(t)
+                cen = jnp.stack([x, y], axis=1)
+                u = jnp.stack([c, sn], axis=1)
+                v = jnp.stack([-sn, c], axis=1)
+                ext = 0.5 * s * (jnp.abs(u @ normals.T) + jnp.abs(v @ normals.T))
+                c_hex = (cen @ normals.T + ext - apo).ravel()
+                if n <= 1:
+                    return c_hex
+                d = cen[idx_j] - cen[idx_i]
+                axes = jnp.stack([u[idx_i], v[idx_i], u[idx_j], v[idx_j]], axis=1)
+                hi = 0.5 * s * (
+                    jnp.abs(jnp.sum(axes * u[idx_i][:, None, :], axis=-1))
+                    + jnp.abs(jnp.sum(axes * v[idx_i][:, None, :], axis=-1))
+                )
+                hj = 0.5 * s * (
+                    jnp.abs(jnp.sum(axes * u[idx_j][:, None, :], axis=-1))
+                    + jnp.abs(jnp.sum(axes * v[idx_j][:, None, :], axis=-1))
+                )
+                ov = hi + hj - jnp.abs(jnp.sum(axes * d[:, None, :], axis=-1))
+                return jnp.concatenate([c_hex, jnp.min(ov, axis=1)])
+
+            def alm_loss(z, lam, rho):
+                c = constraints_one(z)
+                return -z[3 * n] + (0.5 / rho) * jnp.sum(jnp.maximum(0.0, lam + rho * c) ** 2)
+
+            cf = jax.jit(constraints_one)
+            vg = jax.jit(jax.value_and_grad(alm_loss))
+            dummy = jax.device_put(np.zeros(3 * n + 1, dtype=np.float64), cpu)
+            c0 = cf(dummy)
+            vg(dummy, jax.device_put(np.zeros(len(c0), dtype=np.float64), cpu), jax.device_put(np.float64(1e4), cpu))
+        _cpu_alm_cache[n] = (cf, vg, len(c0), cpu)
+    return _cpu_alm_cache[n]
+
+
+def alm_polish_cpu_batch(z_batch, n, iters=18, rho0=1e4, maxiter=1500, max_workers=10):
+    """Exact float64 Augmented Lagrangian polish on CPU threads (glides along active contacts)."""
+    cf, vg, m, cpu = _cpu_alm_fns(n)
+
+    def one(z0):
+        with jax.default_device(cpu):
+            z = np.array(z0, dtype=np.float64, copy=True)
+            lam = np.zeros(m, dtype=np.float64)
+            rho = float(rho0)
+            cv0 = np.asarray(cf(jax.device_put(z, cpu)), dtype=np.float64)
+            v0 = float(np.max(cv0))
+            best_s = max(0.0, float(z[3 * n]) - 2.0 * max(v0, 0.0))
+            best_v = v0
+            best_z = z.copy()
+            for it in range(iters):
+                ld = jax.device_put(lam, cpu)
+                rd = jax.device_put(np.float64(rho), cpu)
+                def fun(w):
+                    val, grad = vg(jax.device_put(np.asarray(w, dtype=np.float64), cpu), ld, rd)
+                    return float(val), np.asarray(grad, dtype=np.float64)
+                r = minimize(
+                    fun, z, jac=True, method="L-BFGS-B",
+                    options=dict(maxiter=maxiter, maxcor=35, ftol=1e-16, gtol=1e-12),
+                )
+                z = r.x
+                cv = np.asarray(cf(jax.device_put(z, cpu)), dtype=np.float64)
+                v = float(np.max(cv))
+                lam = np.maximum(0.0, lam + rho * cv)
+                if v > 1e-10 and it % 3 == 2:
+                    rho = min(rho * 4.0, 1e9)
+                sc = max(0.0, float(z[3 * n]) - 2.0 * max(v, 0.0))
+                if sc > best_s:
+                    best_s, best_v, best_z = sc, v, z.copy()
+            return best_s, best_v, best_z.tolist()
 
     with ThreadPoolExecutor(max_workers=min(max_workers, len(z_batch))) as ex:
         results = list(ex.map(one, z_batch))

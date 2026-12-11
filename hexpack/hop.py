@@ -55,6 +55,82 @@ def find_gaps(z, n, rng, num_samples=300, top_k=8):
     return pts[order[:top_k]]
 
 
+def square_stress(z, n, inflate=1.01):
+    """Estimate per-square bottleneck stress by inflating s slightly and summing violations."""
+    x, y, t = z[:n], z[n:2 * n], z[2 * n:3 * n]
+    s = max(float(z[3 * n]), 0.05) * inflate
+    c, sn = np.cos(t), np.sin(t)
+    cen = np.stack([x, y], axis=1)
+    u = np.stack([c, sn], axis=1)
+    v = np.stack([-sn, c], axis=1)
+    ext = 0.5 * s * (np.abs(u @ _NORMALS_NP.T) + np.abs(v @ _NORMALS_NP.T))
+    stress = np.sum(np.maximum(cen @ _NORMALS_NP.T + ext - APO, 0.0), axis=1)
+    if n > 1:
+        ii, jj = np.triu_indices(n, 1)
+        d = cen[jj] - cen[ii]
+        axes = np.stack([u[ii], v[ii], u[jj], v[jj]], axis=1)
+        hi = 0.5 * s * (np.abs(np.sum(axes * u[ii][:, None, :], axis=-1)) + np.abs(np.sum(axes * v[ii][:, None, :], axis=-1)))
+        hj = 0.5 * s * (np.abs(np.sum(axes * u[jj][:, None, :], axis=-1)) + np.abs(np.sum(axes * v[jj][:, None, :], axis=-1)))
+        ov = np.maximum(np.min(hi + hj - np.abs(np.sum(axes * d[:, None, :], axis=-1)), axis=1), 0.0)
+        np.add.at(stress, ii, ov)
+        np.add.at(stress, jj, ov)
+    return stress
+
+
+def _random_hex_isometry(z, n, rng):
+    """Apply a random symmetry of the regular hexagon (60*k deg rotation + optional reflection)."""
+    z2 = np.array(z, dtype=float, copy=True)
+    x, y, t = z2[:n], z2[n:2 * n], z2[2 * n:3 * n]
+    if rng.random() < 0.5:
+        x = -x
+        t = -t
+    ang = int(rng.integers(0, 6)) * (np.pi / 3.0)
+    c, sn = np.cos(ang), np.sin(ang)
+    nx = c * x - sn * y
+    ny = sn * x + c * y
+    z2[:n] = nx
+    z2[n:2 * n] = ny
+    z2[2 * n:3 * n] = np.mod(t + ang, np.pi / 2)
+    return z2
+
+
+def crossover(z_a, z_b, n, rng):
+    """Geometric half-space cut-and-paste crossover of two packings."""
+    a = _random_hex_isometry(z_a, n, rng)
+    b = _random_hex_isometry(z_b, n, rng)
+    phi = rng.uniform(0.0, 2.0 * np.pi)
+    nx, ny = np.cos(phi), np.sin(phi)
+    offset = rng.uniform(-0.18, 0.18)
+
+    pa = a[:n] * nx + a[n:2 * n] * ny - offset
+    pb = b[:n] * nx + b[n:2 * n] * ny - offset
+    ia = np.where(pa >= 0.0)[0]
+    ib = np.where(pb < 0.0)[0]
+
+    xs = np.concatenate([a[:n][ia], b[:n][ib]])
+    ys = np.concatenate([a[n:2 * n][ia], b[n:2 * n][ib]])
+    ts = np.concatenate([a[2 * n:3 * n][ia], b[2 * n:3 * n][ib]])
+    s = 0.5 * (float(a[3 * n]) + float(b[3 * n]))
+
+    if len(xs) > n:
+        # Keep the n squares farthest from the cut line (least interface clash)
+        dist_cut = np.concatenate([pa[ia], -pb[ib]])
+        keep = np.argsort(-dist_cut)[:n]
+        xs, ys, ts = xs[keep], ys[keep], ts[keep]
+    elif len(xs) < n:
+        need = n - len(xs)
+        cur_n = len(xs)
+        z_part = np.concatenate([xs, ys, ts, [s]])
+        gaps = find_gaps(z_part, cur_n, rng, num_samples=300, top_k=max(need, 6))
+        chosen = gaps[:need]
+        xs = np.concatenate([xs, chosen[:, 0]])
+        ys = np.concatenate([ys, chosen[:, 1]])
+        ts = np.concatenate([ts, rng.uniform(0.0, np.pi / 2, size=need)])
+
+    pts = _clamp_in_hex(np.stack([xs, ys], axis=1))
+    return np.concatenate([pts[:, 0], pts[:, 1], np.mod(ts, np.pi / 2), [s * rng.uniform(0.84, 0.93)]])
+
+
 def perturb(z, n, rng, move=None):
     """Apply a geometric basin-hopping perturbation to packing z. Returns (z_new, soft_start)."""
     z2 = np.array(z, dtype=float, copy=True)
@@ -63,13 +139,40 @@ def perturb(z, n, rng, move=None):
 
     if move is None:
         move = rng.choice(
-            ["cluster", "global", "teleport", "rotate", "swap_shake", "micro"],
-            p=[0.26, 0.20, 0.22, 0.10, 0.08, 0.14],
+            ["stress", "cluster", "global", "teleport", "rotate", "swap_shake", "micro"],
+            p=[0.24, 0.18, 0.14, 0.18, 0.08, 0.06, 0.12],
         )
 
     soft_start = False
 
-    if move == "micro":
+    if move == "stress" and n >= 2:
+        # Target the highest-stress bottleneck square + its nearest neighbors
+        st_w = square_stress(z2, n, inflate=1.012) + 1e-6
+        st_w /= st_w.sum()
+        anchor = int(rng.choice(n, p=st_w))
+        if rng.random() < 0.4:
+            # Teleport the bottleneck square to the biggest empty gap
+            gaps = find_gaps(z2, n, rng, num_samples=300, top_k=8)
+            g = gaps[int(rng.integers(0, len(gaps)))]
+            x[anchor] = g[0] + rng.normal(0.0, 0.06 * s)
+            y[anchor] = g[1] + rng.normal(0.0, 0.06 * s)
+            t[anchor] = rng.choice(_HEX_ANGLES) + rng.normal(0.0, 0.1)
+            z2[3 * n] = s * rng.uniform(0.84, 0.94)
+            soft_start = True
+        else:
+            # Kick & rotate the bottleneck square and its neighbors
+            k = int(rng.integers(2, min(6, n) + 1))
+            d2 = (x - x[anchor]) ** 2 + (y - y[anchor]) ** 2
+            idx = np.argsort(d2)[:k]
+            sp = rng.uniform(0.10, 0.42) * s
+            st = rng.uniform(0.10, 0.70)
+            x[idx] += rng.normal(0.0, sp, size=k)
+            y[idx] += rng.normal(0.0, sp, size=k)
+            t[idx] += rng.normal(0.0, st, size=k)
+            z2[3 * n] = s * rng.uniform(0.88, 0.97)
+            soft_start = sp > 0.28 * s
+
+    elif move == "micro":
         k = int(rng.integers(1, min(4, n) + 1))
         idx = rng.choice(n, size=k, replace=False)
         sp = rng.uniform(0.02, 0.14) * s

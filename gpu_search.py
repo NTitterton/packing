@@ -86,10 +86,10 @@ def _initial_batch(n, batch_size, rng):
     return np.stack(seeds[:batch_size], axis=0)
 
 
-def _hop_batch(n, elite_s, elite_z, batch_size, rng):
+def _hop_batch(n, elite_s, elite_z, batch_size, rng, allow_crossover=True):
     from hexpack.core import random_init
     from hexpack.hop import (
-        perturb, seed_from_minus_one, seed_from_plus_one,
+        perturb, crossover, seed_from_minus_one, seed_from_plus_one,
         lattice_seed, multidomain_seed, symmetric_seed,
     )
 
@@ -103,12 +103,17 @@ def _hop_batch(n, elite_s, elite_z, batch_size, rng):
     probs /= probs.sum()
 
     n_fresh = max(batch_size // 10, 16)
-    n_child = batch_size - n_fresh
+    n_xover = (batch_size // 6) if (allow_crossover and k >= 2) else 0
+    n_child = batch_size - n_fresh - n_xover
     seeds = []
     for _ in range(n_child):
         parent_idx = int(rng.choice(k, p=probs))
         zp, _ = perturb(elite_z[parent_idx], n, rng)
         seeds.append(zp)
+
+    for _ in range(n_xover):
+        ia, ib = rng.choice(k, size=2, replace=False, p=probs)
+        seeds.append(crossover(elite_z[ia], elite_z[ib], n, rng))
 
     for i in range(n_fresh):
         r = i % 6
@@ -140,9 +145,12 @@ def parse_ns(spec):
 
 
 def search_n(n, batch_size, hop_batch_size, gens, polish_k, procs, seed, sym_batch=1024, use_f64=False):
-    from hexpack.gpu import batch_optimize, polish_cpu_batch, _kernel_cache, _cpu_polish_cache
+    from hexpack.gpu import (
+        batch_optimize, homotopy_optimize, alm_polish_cpu_batch,
+        _kernel_cache, _homotopy_cache, _cpu_polish_cache, _cpu_alm_cache,
+    )
     from hexpack.sym import sym_search_n, _sym_kernel_cache
-    from hexpack.core import metrics
+    from hexpack.core import metrics, random_init
     from hexpack.plot import draw
 
     t0 = time.time()
@@ -168,6 +176,16 @@ def search_n(n, batch_size, hop_batch_size, gens, polish_k, procs, seed, sym_bat
             s_pool.append(s_sym)
             z_pool.append(z_sym)
 
+    # Phase 0.5: Circle-to-Square homotopy on GPU (inflate circles -> rounded squares -> exact squares)
+    t_h0 = time.time()
+    z_hom0 = np.stack([random_init(n, rng) for _ in range(batch_size)], axis=0)
+    s_hom, _, z_hom = homotopy_optimize(z_hom0, n, refine_top_k=128, refine_mus=(1e5, 1e6))
+    if len(s_hom):
+        bh = float(np.max(s_hom))
+        print(f"  [n={n}] circle->sq homotopy done in {time.time()-t_h0:.1f}s, best_hom={bh:.6f} (1/s={1/bh:.6f})", flush=True)
+        s_pool.append(s_hom)
+        z_pool.append(z_hom)
+
     # Wave 0: global unconstrained exploration (random + lattice + multidomain + n+-1 + perturbed best)
     z0 = _initial_batch(n, batch_size, rng)
     s_w0, _, z_w0 = batch_optimize(
@@ -190,11 +208,11 @@ def search_n(n, batch_size, hop_batch_size, gens, polish_k, procs, seed, sym_bat
     best_gpu = float(elite_s[0]) if len(elite_s) else 0.0
     print(f"  [n={n}] wave0 done in {t_wave0:.1f}s, top5_gpu={[round(float(x),6) for x in elite_s[:5]]}", flush=True)
 
-    # Generations 1..gens: GPU population basin-hopping (split gentle vs bold halves)
+    # Generations 1..gens: GPU population basin-hopping (split gentle vs bold+crossover halves)
     for g in range(gens):
         half = hop_batch_size // 2
-        # Gentle half: local shakes straight into L-BFGS (preserves basin geometry & breaks symmetry smoothly)
-        zb_gentle = _hop_batch(n, elite_s, elite_z, half, rng)
+        # Gentle half: local + stress shakes straight into L-BFGS (preserves basin geometry)
+        zb_gentle = _hop_batch(n, elite_s, elite_z, half, rng, allow_crossover=False)
         sg1, _, zg1 = batch_optimize(
             zb_gentle,
             n,
@@ -207,8 +225,8 @@ def search_n(n, batch_size, hop_batch_size, gens, polish_k, procs, seed, sym_bat
             refine_mus=(1e5, 1e6),
             use_f64=use_f64,
         )
-        # Bold half: Adam glide + L-BFGS (crosses larger topological barriers)
-        zb_bold = _hop_batch(n, elite_s, elite_z, hop_batch_size - half, rng)
+        # Bold half: crossover + teleports + stress kicks with Adam glide + L-BFGS
+        zb_bold = _hop_batch(n, elite_s, elite_z, hop_batch_size - half, rng, allow_crossover=True)
         sg2, _, zg2 = batch_optimize(
             zb_bold,
             n,
@@ -233,11 +251,11 @@ def search_n(n, batch_size, hop_batch_size, gens, polish_k, procs, seed, sym_bat
     t_gpu = time.time() - t0
     print(f"  [n={n}] gpu gens done in {t_gpu:.1f}s, top5_gpu={[round(float(x),6) for x in elite_s[:5]]}", flush=True)
 
-    # Exact float64 CPU polish on top diverse elites (already at mu=1e6 from GPU f64 refine!)
+    # Exact float64 Augmented Lagrangian polish on top diverse elites (glides to exact KKT optimum!)
     cand_z = elite_z[: min(polish_k, len(elite_z))]
-    polished = polish_cpu_batch(cand_z, n, mus=(1e6, 1e7, 1e8, 1e9), maxiter=1000, max_workers=min(procs, 10))
-    # Extra high-precision pass on top 3
-    top_fin = polish_cpu_batch([r[2] for r in polished[:3]], n, mus=(1e9, 1e10), maxiter=1500, max_workers=3)
+    polished = alm_polish_cpu_batch(cand_z, n, iters=18, rho0=1e4, maxiter=1500, max_workers=min(procs, 10))
+    # Extra-tight ALM pass on top 3
+    top_fin = alm_polish_cpu_batch([r[2] for r in polished[:3]], n, iters=24, rho0=5e4, maxiter=2000, max_workers=3)
     if top_fin[0][0] > polished[0][0]:
         polished[0] = top_fin[0]
     best_s, best_v, best_z = polished[0]
@@ -256,15 +274,17 @@ def search_n(n, batch_size, hop_batch_size, gens, polish_k, procs, seed, sym_bat
     if improved:
         os.makedirs("results", exist_ok=True)
         json.dump(
-            dict(n=n, s=best_s, seed=seed, method="gpu_sym_hop", z=best_z),
+            dict(n=n, s=best_s, seed=seed, method="gpu_hom_sym_alm", z=best_z),
             open(f"results/{n}.json", "w"),
         )
         draw(np.array(best_z, dtype=np.float64), n, f"results/{n}.png", s=best_s)
 
     # Free per-n XLA caches to keep memory footprint low across sweeps
     _sym_kernel_cache.clear()
+    _homotopy_cache.clear()
     _kernel_cache.clear()
     _cpu_polish_cache.clear()
+    _cpu_alm_cache.clear()
     return improved
 
 

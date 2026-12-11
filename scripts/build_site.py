@@ -1,0 +1,69 @@
+"""Build the static site in dist/ from web/ and results/*.json."""
+import glob, json, os, shutil
+import numpy as np
+
+import sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from hexpack.core import metrics
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DIST = os.path.join(ROOT, "dist")
+WEB = os.path.join(ROOT, "web")
+RESULTS = os.path.join(ROOT, "results")
+
+
+def build():
+    os.makedirs(DIST, exist_ok=True)
+    os.makedirs(os.path.join(DIST, "data"), exist_ok=True)
+    os.makedirs(os.path.join(DIST, "results"), exist_ok=True)
+    os.makedirs(os.path.join(DIST, "video"), exist_ok=True)
+
+    # Copy static web assets
+    for name in ("index.html", "styles.css", "app.js"):
+        shutil.copy2(os.path.join(WEB, name), os.path.join(DIST, name))
+
+    # Copy video + poster if present
+    for vname in ("hexpack_n27.mp4", "poster.png"):
+        src = os.path.join(WEB, "video", vname)
+        if os.path.exists(src):
+            shutil.copy2(src, os.path.join(DIST, "video", vname))
+
+    friedman_path = os.path.join(WEB, "friedman_sota.json")
+    friedman = json.load(open(friedman_path)) if os.path.exists(friedman_path) else {}
+
+    files = sorted(glob.glob(os.path.join(RESULTS, "*.json")), key=lambda p: int(os.path.basename(p).split(".")[0]))
+    packings = []
+    for f in files:
+        d = json.load(open(f))
+        n = int(d["n"])
+        s = float(d["s"])
+        z = [round(float(v), 7) for v in d["z"]]
+        z[-1] = round(s, 9)
+        m = metrics(n, s)
+        fr = friedman.get(str(n))
+        packings.append(
+            dict(
+                n=n,
+                s=round(s, 9),
+                hex_side=round(m["hex_side"], 7),
+                hex_area=round(m["hex_area"], 6),
+                ratio=round(m["ratio"], 6),
+                method=d.get("method", "random_lbfgs"),
+                friedman=fr["val"] if fr else None,
+                friedman_label=fr["label"] if fr else None,
+                z=z,
+            )
+        )
+        # Copy PNG and JSON into dist/results/
+        png_src = os.path.join(RESULTS, f"{n}.png")
+        if os.path.exists(png_src):
+            shutil.copy2(png_src, os.path.join(DIST, "results", f"{n}.png"))
+        shutil.copy2(f, os.path.join(DIST, "results", f"{n}.json"))
+
+    out_json = os.path.join(DIST, "data", "packings.json")
+    json.dump(dict(count=len(packings), packings=packings), open(out_json, "w"), separators=(",", ":"))
+    print(f"Built dist/ with {len(packings)} packings ({os.path.getsize(out_json)/1024:.1f} KB JSON)")
+
+
+if __name__ == "__main__":
+    build()

@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hexpack — Packing Squares in a Regular Hexagon</title>
+  <meta name="description" content="GPU-parallel local search, symmetry-subspace optimization, and Augmented Lagrangian polishing for packing n congruent squares in a regular hexagon.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <div class="brand">
+        <span class="hex-mark" aria-hidden="true">⬡</span>
+        <div>
+          <h1>Hexpack</h1>
+          <p class="subtitle">Packing <em>n</em> unit squares into the smallest regular hexagon</p>
+        </div>
+      </div>
+      <nav class="nav-links">
+        <a href="#video">Visualization</a>
+        <a href="#explorer">Interactive Explorer</a>
+        <a href="#method">How It Works</a>
+        <a href="#results">All Packings</a>
+        <a href="https://github.com/NTitterton/packing" target="_blank" rel="noopener">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Hero KPIs -->
+    <section class="kpi-strip" aria-label="Summary statistics">
+      <div class="kpi-card">
+        <span class="kpi-label">Packings Computed</span>
+        <span class="kpi-value" id="kpiCount">—</span>
+        <span class="kpi-sub" id="kpiRange">Loading atlas…</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Peak Packing Density</span>
+        <span class="kpi-value accent-emerald" id="kpiPeak">—</span>
+        <span class="kpi-sub" id="kpiPeakN">—</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Within 0.05% of SOTA (n≤50)</span>
+        <span class="kpi-value accent-gold" id="kpiSota">—</span>
+        <span class="kpi-sub">vs. Erich Friedman's table</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Feasibility Certification</span>
+        <span class="kpi-value accent-cyan">0.00</span>
+        <span class="kpi-sub">max overlap &amp; wall violation</span>
+      </div>
+    </section>
+
+    <!-- Featured Video -->
+    <section id="video" class="section">
+      <div class="section-head">
+        <h2>How Local Search Finds Optimal Packings (<em>n</em> = 27)</h2>
+        <p class="lead">
+          A 2-minute visual walkthrough driven by real JAX optimization trajectories: from 82D soft inflation and L-BFGS,
+          through stress-directed basin-hopping and <code>C3</code> symmetry reduction, to Augmented Lagrangian polishing hitting
+          the exact algebraic world record <code>1/s = (9 + 7√3)/6 = 3.520726</code>.
+        </p>
+      </div>
+      <div class="video-shell">
+        <video id="demoVideo" controls playsinline preload="metadata" poster="video/poster.png">
+          <source src="video/hexpack_n27.mp4" type="video/mp4">
+          Your browser does not support HTML5 video.
+        </video>
+      </div>
+      <div class="chapters" id="chapterBar" role="group" aria-label="Video chapters">
+        <button class="chap-btn" data-t="0"><span class="chap-time">0:00</span> Act 1 · SAT Geometry</button>
+        <button class="chap-btn" data-t="20"><span class="chap-time">0:20</span> Act 2 · Soft Inflation &amp; L-BFGS</button>
+        <button class="chap-btn" data-t="46"><span class="chap-time">0:46</span> Act 3 · Stress Basin-Hopping</button>
+        <button class="chap-btn" data-t="70"><span class="chap-time">1:10</span> Act 4 · C3 Symmetry (82D→28D)</button>
+        <button class="chap-btn" data-t="94"><span class="chap-time">1:34</span> Act 5 · ALM → Exact SOTA</button>
+        <button class="chap-btn" data-t="118"><span class="chap-time">1:58</span> Act 6 · Atlas Montage</button>
+      </div>
+    </section>
+
+    <!-- Interactive Explorer -->
+    <section id="explorer" class="section">
+      <div class="section-head">
+        <h2>Interactive Packing Explorer</h2>
+        <p class="lead">Inspect any packing live on canvas—switch between orientation domains and contact force chains, or click any point on the density curve.</p>
+      </div>
+
+      <div class="explorer-grid">
+        <div class="canvas-panel card">
+          <div class="canvas-toolbar">
+            <div class="mode-group" role="group" aria-label="Render mode">
+              <button class="pill-btn active" data-mode="orient">Orientation Domains</button>
+              <button class="pill-btn" data-mode="classic">Classic</button>
+              <button class="pill-btn" data-mode="stress">Force Chains</button>
+            </div>
+            <div class="nav-step">
+              <button class="icon-btn" id="btnPrev" title="Previous n">◀</button>
+              <span class="n-badge" id="curNBadge">n = 27</span>
+              <button class="icon-btn" id="btnNext" title="Next n">▶</button>
+            </div>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="hexCanvas" width="760" height="700"></canvas>
+          </div>
+          <div class="quick-picks" id="quickPicks"></div>
+        </div>
+
+        <div class="inspector-col">
+          <div class="card metrics-panel">
+            <div class="slider-row">
+              <label for="nSlider">Select <em>n</em></label>
+              <input id="nSlider" type="range" min="0" max="0" value="0">
+            </div>
+            <div class="stat-grid">
+              <div class="stat-box">
+                <span class="stat-k">Hex Side (1/s)</span>
+                <span class="stat-v" id="stHexSide">—</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-k">Packing Ratio (n/area)</span>
+                <span class="stat-v accent-emerald" id="stRatio">—</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-k">Hexagon Area</span>
+                <span class="stat-v" id="stArea">—</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-k">Square Side (s, unit hex)</span>
+                <span class="stat-v" id="stSide">—</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-k">Friedman SOTA (n≤50)</span>
+                <span class="stat-v accent-gold" id="stFriedman">—</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-k">Gap vs. SOTA</span>
+                <span class="stat-v" id="stGap">—</span>
+              </div>
+            </div>
+            <div class="meta-footer">
+              <span class="muted" id="stMethod">Method: —</span>
+              <div class="dl-links">
+                <a id="dlPng" href="#" download>PNG ↓</a>
+                <a id="dlJson" href="#" download>JSON ↓</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="card chart-panel">
+            <div class="chart-head">
+              <h3>Packing Density vs. <em>n</em></h3>
+              <span class="muted">Click any point to inspect · Sawtooth peaks mark "magic" symmetries</span>
+            </div>
+            <canvas id="densityCanvas" width="640" height="270"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Method Explanation -->
+    <section id="method" class="section">
+      <div class="section-head">
+        <h2>How the Local Search Method Works</h2>
+        <p class="lead">
+          The solver combines differentiable continuous "inflation", GPU-parallel basin-hopping with symmetry subspaces,
+          and Augmented Lagrangian polishing—running thousands of packings simultaneously via <code>jax.vmap</code>.
+        </p>
+      </div>
+
+      <div class="method-grid">
+        <article class="card method-card">
+          <div class="step-num">01</div>
+          <h3>Continuous Parameterization &amp; Exact SAT</h3>
+          <p>
+            Fix the regular hexagon to side length <code>1</code> (apothem <code>a = √3/2</code>, six edge normals
+            <code>n₁…n₆</code>). Represent all <em>n</em> squares by a single continuous vector
+            <code>z = (x₁…xₙ, y₁…yₙ, θ₁…θₙ, s) ∈ ℝ³ⁿ⁺¹</code>.
+          </p>
+          <div class="eq-box">
+            <div><strong>Wall containment (6n):</strong> cᵢ·nₖ + (s/2)(|uᵢ·nₖ| + |vᵢ·nₖ|) ≤ √3/2</div>
+            <div><strong>Pairwise SAT overlap:</strong> min<sub>a∈{uᵢ,vᵢ,uⱼ,vⱼ}</sub> [ hᵢ(a) + hⱼ(a) − |a·(cⱼ−cᵢ)| ] ≤ 0</div>
+          </div>
+          <p>
+            By the Separating Axis Theorem, two squares overlap iff their projections overlap on all four edge normals.
+            JAX differentiates through every contact and wall constraint automatically.
+          </p>
+        </article>
+
+        <article class="card method-card">
+          <div class="step-num">02</div>
+          <h3>Soft-to-Hard Inflation (Adam → 1/μ L-BFGS)</h3>
+          <p>
+            We minimize <code>−s/μ + Σ max(0, cₖ(z))²</code> while ramping stiffness <code>μ</code> from soft
+            (<code>10</code>) to hard (<code>10⁶</code>):
+          </p>
+          <ul>
+            <li><strong>Soft Adam (low μ):</strong> squares start tiny and gel-like, sliding and rotating <em>through</em> each other as <code>s</code> inflates.</li>
+            <li><strong>1/μ-scaled L-BFGS (high μ):</strong> dividing by <code>μ</code> keeps the penalty Hessian <code>O(1)</code> at every stiffness, preventing line-search overshoot.</li>
+            <li><strong>Mixed precision on GPU:</strong> screen 512–2,048 packings in parallel in <code>float32</code>, then refine top ~100 elites in <code>float64</code>.</li>
+          </ul>
+        </article>
+
+        <article class="card method-card highlight-card">
+          <div class="step-num">03</div>
+          <h3>Why L-BFGS?</h3>
+          <p>
+            Near a jammed packing, the loss landscape is a <strong>long, narrow canyon</strong>: nudging two touching squares
+            into each other spikes the penalty steeply, while sliding an entire block along a hexagon wall to grow <code>s</code>
+            is nearly flat. Plain gradient descent or Adam bounces across the steep walls and crawls along the valley.
+          </p>
+          <p>
+            <strong>L-BFGS</strong> (<em>Limited-memory BFGS</em>) is a quasi-Newton method that remembers only the last
+            <code>m ≈ 10–35</code> steps (position changes <code>Δz</code> and gradient changes <code>Δg</code>). From how the
+            gradient changed as it moved, it implicitly approximates the inverse-Hessian Newton step
+            <code>p ≈ −H⁻¹g</code> in <code>O(m·d)</code> time without ever storing a matrix—then uses backtracking line search
+            to glide smoothly down the valley.
+          </p>
+        </article>
+
+        <article class="card method-card">
+          <div class="step-num">04</div>
+          <h3>Basin-Hopping &amp; Symmetry Subspaces</h3>
+          <p>
+            Any single local solve stops at a rigid local minimum. We evolve a diverse elite pool (~80 basins) across GPU generations using:
+          </p>
+          <ul>
+            <li><strong>Exact symmetry subspaces (<code>C6</code>, <code>C3</code>, <code>C2</code>, <code>D1v</code>, <code>D1h</code>):</strong> optimize directly in reduced variables via pure-JAX <code>expand(u) → z</code> (e.g. 82D → 28D for <code>n=27</code>), then lift back to full space.</li>
+            <li><strong>Stress-directed kicks &amp; gap teleports:</strong> inflate <code>s</code> by 1% to locate the bottleneck force chain, then kick or teleport stressed squares into the largest empty pocket.</li>
+            <li><strong>Half-space crossover &amp; structured priors:</strong> stitch halves of two aligned elites, transfer <code>n±1</code> packings, and seed tilted lattices, multi-domain blocks, and 3-fold staggered vortices.</li>
+          </ul>
+        </article>
+
+        <article class="card method-card span-2">
+          <div class="step-num">05</div>
+          <h3>Augmented Lagrangian Polish &amp; Strict Feasibility Certification</h3>
+          <p>
+            Ramping a plain quadratic penalty to <code>μ = 10⁹</code> creates a <code>10⁹</code> condition number, causing L-BFGS to
+            stall along sliding contacts (often <code>0.0005–0.003</code> short of the true optimum). Switching to
+            <strong>Augmented Lagrangian (ALM)</strong> resolves this completely:
+          </p>
+          <div class="eq-box">
+            <div>L(z, u; ρ) = −s/ρ + ½ Σ max(0, uₖ + cₖ(z))², &nbsp;&nbsp; uₖ ← max(0, uₖ + cₖ(z))</div>
+          </div>
+          <p>
+            Scaled dual multipliers <code>uₖ</code> enforce <code>~10⁻¹¹</code> feasibility at moderate <code>ρ ≈ 10⁴–10⁷</code>,
+            letting L-BFGS glide along active contacts—snapping <code>n = 21</code>, <code>n = 27</code> (<code>(9+7√3)/6</code>),
+            and <code>n = 28</code> straight onto SOTA. Finally, every reported <code>s</code> is shrunk by
+            <code>2 · max(v, 0)</code>, which is a strict feasibility lower bound guaranteeing <code>violation ≤ 0</code>.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <!-- All Results -->
+    <section id="results" class="section">
+      <div class="section-head results-head">
+        <div>
+          <h2>Complete Atlas of Packings</h2>
+          <p class="lead">Click any packing to load it in the interactive explorer above.</p>
+        </div>
+        <div class="mode-group" role="group" aria-label="Results view">
+          <button class="pill-btn active" id="viewGridBtn">Gallery</button>
+          <button class="pill-btn" id="viewTableBtn">Table</button>
+        </div>
+      </div>
+
+      <div id="galleryGrid" class="gallery-grid"></div>
+
+      <div id="tableWrap" class="table-wrap card hidden">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>n</th>
+              <th>Hex Side (1/s)</th>
+              <th>Friedman SOTA</th>
+              <th>Gap</th>
+              <th>Hex Area</th>
+              <th>Packing Ratio</th>
+              <th>Square Side (s)</th>
+              <th>Preview</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span>Built with JAX, Optax, SciPy, and an NVIDIA DGX Spark (GB10)</span>
+      <span>
+        <a href="https://github.com/NTitterton/packing" target="_blank" rel="noopener">Source on GitHub</a>
+        ·
+        <a href="https://erich-friedman.github.io/packing/squinhex/" target="_blank" rel="noopener">Erich Friedman's SOTA Table</a>
+      </span>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

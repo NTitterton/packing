@@ -261,7 +261,7 @@ def run_pt_block(
     return cur_saved_s, best_local_s, best_local_z
 
 
-def surgical_polish_n(n, sota_invs, cur_saved_s, seed):
+def surgical_polish_n(n, sota_invs, cur_saved_s, seed, batch_size=1024):
     """Generic surgical bottleneck transplant + local pocket polish on results/{n}.json."""
     from hexpack.core import metrics
     from hexpack.gpu import alm_polish_cpu_batch, batch_optimize, gpu_alm_batch
@@ -300,7 +300,7 @@ def surgical_polish_n(n, sota_invs, cur_saved_s, seed):
             cands.append(z2)
 
     # 2. Bottleneck local pocket kicks, double transplants, wall-angle snaps
-    while len(cands) < 1024:
+    while len(cands) < batch_size:
         z2 = z_base.copy()
         r = rng.random()
         if r < 0.35:
@@ -335,7 +335,7 @@ def surgical_polish_n(n, sota_invs, cur_saved_s, seed):
         z2[3 * n] = old_s * sh
         cands.append(z2)
 
-    z0 = np.stack(cands[:1024], axis=0)
+    z0 = np.stack(cands[:batch_size], axis=0)
     s1, _, z1 = batch_optimize(
         z0, n, adam_schedule=(), lbfgs_mus=(80.0, 800.0, 8e3, 8e4),
         adam_steps=100, lbfgs_steps=220, memory_size=14,
@@ -380,7 +380,7 @@ def surgical_polish_n(n, sota_invs, cur_saved_s, seed):
     return cur_saved_s
 
 
-def hunt_target_n(n, chains, warm_rounds, cold_rounds, cryst_batch, blue_batch, sym_batch, seed):
+def hunt_target_n(n, chains, warm_rounds, cold_rounds, cryst_batch, blue_batch, sym_batch, seed, ultra_sym=False):
     import jax
     import jax.numpy as jnp
     from hexpack.core import metrics
@@ -388,7 +388,7 @@ def hunt_target_n(n, chains, warm_rounds, cold_rounds, cryst_batch, blue_batch, 
         _cpu_alm_cache, _cpu_polish_cache, _gpu_alm_cache, _gpu_device, _homotopy_cache, _kernel_cache,
         batch_optimize, gpu_alm_batch,
     )
-    from hexpack.sym import _sym_kernel_cache
+    from hexpack.sym import _sym_kernel_cache, sym_search_n
     from crystallize_sota import build_constructive_batch, make_tetratic_growth_kernels
     from hunt_sota import _ensure_imports, deep_sym_search, seed_drop_k, seed_insert_k, select_diverse_topologies
 
@@ -400,8 +400,13 @@ def hunt_target_n(n, chains, warm_rounds, cold_rounds, cryst_batch, blue_batch, 
     old_s, old_z = _load(n)
     cur_saved_s = old_s
     sota = _load_sota(n)
-    # Lock Fixed-s PT strictly below SOTA
-    target_invs = (sota - 0.0010) if sota else (1.0 / old_s - 0.0020)
+    # Lock Fixed-s PT strictly below SOTA (or 0.8% tighter than current best for n > 50!)
+    if sota:
+        target_invs = sota - 0.0010
+    elif old_s > 0.0:
+        target_invs = (1.0 / old_s) * 0.992
+    else:
+        target_invs = np.sqrt(n / (HEX_AREA_UNIT * 0.90))
     s_target = 1.0 / target_invs
 
     print(
@@ -490,9 +495,12 @@ def hunt_target_n(n, chains, warm_rounds, cold_rounds, cryst_batch, blue_batch, 
     pol_blue = gpu_alm_batch(ez_b[: min(48, len(ez_b))], n, outer_iters=14, inner_steps=180, rho0=1e4)
     print(f"  [Phase 1b Constructive Blueprints] {time.time()-tp1b:.1f}s | top4 1/s={[round(1/r[0], 6) for r in pol_blue[:4]]}", flush=True)
 
-    # 1c. Symmetry subspace screen (sym_gens=1)
+    # 1c. Symmetry subspace screen
     tp1c = time.time()
-    s_sym, z_sym, tags = deep_sym_search(n, batch_per_spec=sym_batch, sym_gens=1, rng=rng)
+    if ultra_sym:
+        s_sym, z_sym, tags = sym_search_n(n, batch_per_spec=sym_batch, top_k_per_spec=12, seed=seed + 77, ultra=True)
+    else:
+        s_sym, z_sym, tags = deep_sym_search(n, batch_per_spec=sym_batch, sym_gens=1, rng=rng)
     pol_sym = []
     if len(s_sym):
         ord_s = np.argsort(-s_sym)[:32]
@@ -572,7 +580,7 @@ def hunt_target_n(n, chains, warm_rounds, cold_rounds, cryst_batch, blue_batch, 
     # -----------------------------------------------------------------------
     # PHASE 3: Final Surgical Bottleneck Polish
     # -----------------------------------------------------------------------
-    cur_saved_s = surgical_polish_n(n, sota, cur_saved_s, seed=seed + 300)
+    cur_saved_s = surgical_polish_n(n, sota, cur_saved_s, seed=seed + 300, batch_size=min(1024, chains))
 
     m = metrics(n, cur_saved_s)
     gap = (m["hex_side"] - sota) / sota * 100.0 if sota else 0.0
@@ -605,6 +613,7 @@ if __name__ == "__main__":
     p.add_argument("--cryst-batch", type=int, default=1536)
     p.add_argument("--blue-batch", type=int, default=2048)
     p.add_argument("--sym-batch", type=int, default=1024)
+    p.add_argument("--ultra-sym", action="store_true", help="Lean 4-5 symmetry groups for n > 50")
     p.add_argument("--seed", type=int, default=770000)
     args = p.parse_args()
 
@@ -620,5 +629,6 @@ if __name__ == "__main__":
             blue_batch=args.blue_batch,
             sym_batch=args.sym_batch,
             seed=args.seed + idx * 10000 + n * 100,
+            ultra_sym=args.ultra_sym,
         )
     print(f"\n=== ALL {len(ns)} TARGETS COMPLETE in {(time.time()-t_all)/60:.1f} min ===", flush=True)

@@ -9,6 +9,7 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+plt.rcParams["mathtext.fontset"] = "stix"
 from matplotlib.patches import Polygon, FancyBboxPatch, Circle, FancyArrowPatch
 from matplotlib.collections import PatchCollection
 
@@ -275,7 +276,7 @@ def render_act1(data, out_path):
         fig, ax, ax_hud = setup_frame(
             0,
             "Differentiable Packing Geometry",
-            "Represent n=27 squares as 82 continuous variables (x, y, θ, s) with exact SAT overlap & wall gradients",
+            r"Represent $n = 27$ squares as 82 continuous variables $(x, y, \theta, s)$ with exact SAT overlap & wall gradients",
             gt,
         )
         draw_hex(ax)
@@ -317,22 +318,23 @@ def render_act1(data, out_path):
                 # Draw one hexagon edge normal
                 ax.annotate("", xy=(0.0, APO + 0.15), xytext=(0.0, APO - 0.15),
                             arrowprops=dict(arrowstyle="->", color=EMERALD, lw=2.5, alpha=al), zorder=12)
-                ax.text(0.05, APO + 0.10, "hex edge normal n_k", color=EMERALD, fontsize=11, fontweight="bold", alpha=al)
+                ax.text(0.05, APO + 0.09, r"hex edge normal $\mathbf{n}_k$", color=EMERALD, fontsize=12, fontweight="bold", alpha=al)
 
             draw_metrics_card(ax_hud, N, z[-1], v, "JAX autodiff · 82D", "Exact gradients from SAT penetration depth + 6 wall normals")
 
-        # Middle card: equations
+        # Middle card: LaTeX equations
         ax_hud.text(0.05, 0.655, "MATHEMATICAL FORMULATION", color=MUTED, fontsize=10.5, fontweight="bold")
-        ax_hud.text(0.05, 0.595, "Maximize s  subject to:", color=TEXT, fontsize=12, fontweight="bold")
-        ax_hud.text(0.05, 0.535, "• Wall containment (6n inequalities):", color=EMERALD, fontsize=11, fontweight="bold")
-        ax_hud.text(0.08, 0.492, "c_i · n_k + (s/2)(|u_i·n_k| + |v_i·n_k|) ≤ √3/2", color="#e2e8f0", fontsize=10.2, family="DejaVu Sans Mono")
-        ax_hud.text(0.05, 0.440, "• Pairwise SAT overlap (351 pairs):", color=CORAL, fontsize=11, fontweight="bold")
+        ax_hud.text(0.05, 0.598, r"Maximize $s$  subject to:", color=TEXT, fontsize=12.5, fontweight="bold")
+        ax_hud.text(0.05, 0.542, r"• Wall containment ($6n$ inequalities):", color=EMERALD, fontsize=11, fontweight="bold")
+        ax_hud.text(0.08, 0.486, r"$\mathbf{c}_i \cdot \mathbf{n}_k + \frac{s}{2}\left(|\mathbf{u}_i \cdot \mathbf{n}_k| + |\mathbf{v}_i \cdot \mathbf{n}_k|\right) \leq \frac{\sqrt{3}}{2}$",
+                    color="#f1f5f9", fontsize=13.5)
+        ax_hud.text(0.05, 0.432, r"• Pairwise SAT overlap ($\binom{n}{2} = 351$ pairs):", color=CORAL, fontsize=11, fontweight="bold")
 
         # Bottom card: SAT visual anatomy diagram
         ax_sat = fig.add_axes([0.625, 0.08, 0.325, 0.26], facecolor="#0c1324")
-        ax_sat.set_xlim(-1.4, 1.4); ax_sat.set_ylim(-0.85, 0.85); ax_sat.set_aspect("equal"); ax_sat.axis("off")
+        ax_sat.set_xlim(-1.4, 1.4); ax_sat.set_ylim(-0.88, 0.85); ax_sat.set_aspect("equal"); ax_sat.axis("off")
         th_anim = 0.35 + 0.25 * np.sin(2 * np.pi * u)
-        for cx, cy, th, col in [(-0.32, 0.0, 0.18, CYAN), (0.30, 0.06, th_anim, GOLD)]:
+        for cx, cy, th, col in [(-0.32, 0.06, 0.18, CYAN), (0.30, 0.12, th_anim, GOLD)]:
             c, sn = np.cos(th), np.sin(th)
             R = np.array([[c, -sn], [sn, c]])
             P = (R @ (0.72 * SQ_UNIT).T).T + [cx, cy]
@@ -341,8 +343,8 @@ def render_act1(data, out_path):
                             arrowprops=dict(arrowstyle="->", color=col, lw=2.0))
             ax_sat.annotate("", xy=(cx - 0.52 * sn, cy + 0.52 * c), xytext=(cx, cy),
                             arrowprops=dict(arrowstyle="->", color=col, lw=2.0))
-        ax_sat.text(0.0, -0.74, "depth(i,j) = min over 4 edge normals [ h_i(a) + h_j(a) − |a·d| ]",
-                    color=CORAL, fontsize=9.8, ha="center", family="DejaVu Sans Mono", fontweight="bold")
+        ax_sat.text(0.0, -0.74, r"$\mathrm{depth}(i,j) = \min_{\mathbf{a}\in\{\mathbf{u}_i,\mathbf{v}_i,\mathbf{u}_j,\mathbf{v}_j\}}\left[h_i(\mathbf{a}) + h_j(\mathbf{a}) - |\mathbf{a}\cdot\mathbf{d}|\right]$",
+                    color=CORAL, fontsize=11.5, ha="center")
         ax_sat.set_title("SEPARATING AXIS THEOREM (SAT)", color=MUTED, fontsize=9.5, fontweight="bold", loc="left", pad=4)
 
         fig.canvas.draw()
@@ -412,7 +414,7 @@ def render_act2(data, out_path):
         fig, ax, ax_hud = setup_frame(
             1,
             "Soft-to-Hard Inflation (Adam → L-BFGS)",
-            "Start soft (μ=10) so squares glide through each other, then harden with L-BFGS into a jammed packing",
+            r"Start soft ($\mu = 10$) so squares glide through each other, then harden with $\frac{1}{\mu}$-scaled L-BFGS",
             gt,
         )
         draw_hex(ax)
@@ -579,7 +581,7 @@ def render_act3(data, out_path):
             ("Stress-directed kick", "Target highest-violation load-bearing chain", AMBER),
             ("Gap teleport", "Sample clearance field → jump square to empty pocket", EMERALD),
             ("Half-space crossover", "Slice two elites along random line & stitch halves", CYAN),
-            ("Neighbor n±1 transfer", "Insert into (n−1) gap or delete from (n+1)", VIOLET),
+            (r"Neighbor $n \pm 1$ transfer", r"Insert into $(n-1)$ gap or delete from $(n+1)$", VIOLET),
         ]
         for idx_m, (name, desc, col) in enumerate(moves):
             ym = 0.275 - idx_m * 0.068
@@ -618,8 +620,8 @@ def render_act4(data, out_path):
 
         fig, ax, ax_hud = setup_frame(
             3,
-            "Symmetry-Subspace Optimization (C3)",
-            "Optimize only 9 base squares (28D) while JAX replicates 120° & 240° copies identically—crystallizing the 3×(3×3) vortex",
+            r"Symmetry-Subspace Optimization ($C_3$)",
+            r"Optimize only 9 base squares (28D) while JAX replicates $120^\circ$ & $240^\circ$ copies—crystallizing the $3\times(3\times3)$ vortex",
             gt,
         )
         draw_hex(ax)
@@ -650,12 +652,15 @@ def render_act4(data, out_path):
 
         # Bottom card: Dimension reduction visual
         ax_hud.text(0.05, 0.335, "WHY SYMMETRY SUBSPACES WORK", color=MUTED, fontsize=10.5, fontweight="bold")
-        ax_hud.text(0.05, 0.278, "Unconstrained n = 27:", color=MUTED, fontsize=11)
-        ax_hud.text(0.50, 0.278, "82 variables", color=CORAL, fontsize=12, fontweight="bold", family="DejaVu Sans Mono")
-        ax_hud.text(0.05, 0.228, "C3 subspace (3×9):", color=CYAN, fontsize=11, fontweight="bold")
-        ax_hud.text(0.50, 0.228, "28 variables (3× smaller)", color=EMERALD, fontsize=12, fontweight="bold", family="DejaVu Sans Mono")
-        ax_hud.text(0.05, 0.178, "Pure-JAX map expand(u) → z enforces exact 120° symmetry\nthrough every gradient step. We search C6, C3, C2, D1v, D1h,\nthen lift elites back to full space to allow slight asymmetry.",
-                    color="#cbd5e1", fontsize=10, linespacing=1.48, va="top")
+        ax_hud.text(0.05, 0.278, r"Unconstrained $n = 27$:", color=MUTED, fontsize=11.5)
+        ax_hud.text(0.49, 0.278, "82 variables", color=CORAL, fontsize=12, fontweight="bold", family="DejaVu Sans Mono")
+        ax_hud.text(0.05, 0.228, r"$C_3$ subspace ($3 \times 9$):", color=CYAN, fontsize=11.5, fontweight="bold")
+        ax_hud.text(0.49, 0.228, "28 variables (3× smaller)", color=EMERALD, fontsize=12, fontweight="bold", family="DejaVu Sans Mono")
+        ax_hud.text(0.05, 0.178,
+                    r"Pure-JAX map $\mathrm{expand}(u) \to z$ enforces exact $120^\circ$ symmetry" + "\n"
+                    + r"through every gradient step. We search $C_6, C_3, C_2, D_{1v}, D_{1h}$," + "\n"
+                    + "then lift elites back to full space to allow slight asymmetry.",
+                    color="#cbd5e1", fontsize=10.5, linespacing=1.48, va="top")
 
         fig.canvas.draw()
         proc.stdin.write(np.asarray(fig.canvas.buffer_rgba()).tobytes())
@@ -714,7 +719,7 @@ def render_act5(data, out_path, poster_path):
         fig, ax, ax_hud = setup_frame(
             4,
             "Augmented Lagrangian → Exact SOTA",
-            "Dual multipliers λ_k enforce zero-overlap contacts at moderate ρ, gliding smoothly to (9 + 7√3)/6 = 3.520726",
+            r"Dual multipliers $\lambda_k$ enforce zero-overlap contacts at moderate $\rho$, gliding smoothly to $\frac{9 + 7\sqrt{3}}{6} = 3.520726$",
             gt,
         )
         draw_hex(ax)
@@ -734,27 +739,29 @@ def render_act5(data, out_path, poster_path):
         # Celebration gold SOTA badge once locked in!
         if u > 0.75:
             ba = ease((u - 0.75) / 0.12)
-            ax.add_patch(FancyBboxPatch((-0.94, -1.03), 1.88, 0.135, boxstyle="round,pad=0.012,rounding_size=0.03",
+            ax.add_patch(FancyBboxPatch((-0.96, -1.04), 1.92, 0.145, boxstyle="round,pad=0.012,rounding_size=0.03",
                                         fc="#064e3b", ec=EMERALD, lw=2.0, alpha=0.94 * ba, zorder=15))
-            ax.text(0.0, -0.962, "EXACT WORLD RECORD MATCH:  1/s = (9 + 7√3) / 6 = 3.520726",
-                    color=EMERALD, fontsize=11.0, fontweight="bold", ha="center", va="center", alpha=ba, zorder=16)
+            ax.text(0.0, -0.968, r"EXACT WORLD RECORD MATCH:   $\frac{1}{s} = \frac{9 + 7\sqrt{3}}{6} = 3.520726$",
+                    color=EMERALD, fontsize=12.5, fontweight="bold", ha="center", va="center", alpha=ba, zorder=16)
 
         v, _, _ = pair_overlaps(z, N)
         sc = max(0.05, float(z[-1]) - 2.0 * max(v, 0.0))
         if f % 3 == 0:
             hist.append(min(1.0 / sc, 3.60))
 
-        note = "Certified strictly feasible (v = 0.00) · 83.84% density!" if u > 0.75 else f"Active dual contacts: {len(contacts)} gold force pins (λ_k > 0)"
+        note = r"Certified strictly feasible ($v = 0.00$) · 83.84% density!" if u > 0.75 else rf"Active dual contacts: {len(contacts)} gold force pins ($\lambda_k > 0$)"
         draw_metrics_card(ax_hud, N, z[-1], 0.0 if u > 0.72 else v, f"ALM · ρ={rho:.0e}", note)
         draw_sparkline(fig, hist, cur_label="(zoomed)", ylim=(3.5190, max(3.526, max(hist) + 0.003)))
 
-        # Bottom card: Penalty vs ALM comparison
+        # Bottom card: Penalty vs ALM comparison (clean LaTeX!)
         ax_hud.text(0.05, 0.335, "PENALTY VS. AUGMENTED LAGRANGIAN", color=MUTED, fontsize=10.5, fontweight="bold")
-        ax_hud.text(0.05, 0.275, "Quadratic penalty (μ = 10⁹):", color=CORAL, fontsize=10.8, fontweight="bold")
-        ax_hud.text(0.08, 0.235, "Condition # ~ 10⁹ → L-BFGS stalls at 3.52129", color="#cbd5e1", fontsize=10)
-        ax_hud.text(0.05, 0.175, "Augmented Lagrangian (ρ ~ 10⁵):", color=EMERALD, fontsize=10.8, fontweight="bold")
-        ax_hud.text(0.08, 0.132, "L(z, u) = −s/ρ + ½ Σ max(0, u_k + c_k(z))²", color=TEXT, fontsize=10.2, family="DejaVu Sans Mono")
-        ax_hud.text(0.08, 0.088, "u_k ← max(0, u_k + c_k(z))  → exact 3.520726!", color=GOLD, fontsize=10.2, family="DejaVu Sans Mono", fontweight="bold")
+        ax_hud.text(0.05, 0.278, r"Quadratic penalty ($\mu = 10^9$):", color=CORAL, fontsize=11.2, fontweight="bold")
+        ax_hud.text(0.08, 0.236, r"Condition # $\sim 10^9 \;\Rightarrow\;$ L-BFGS stalls at $3.52129$", color="#cbd5e1", fontsize=11)
+        ax_hud.text(0.05, 0.178, r"Augmented Lagrangian ($\rho \sim 10^5$):", color=EMERALD, fontsize=11.2, fontweight="bold")
+        ax_hud.text(0.08, 0.118, r"$\mathcal{L}(z, u;\,\rho) = -\frac{s}{\rho} + \frac{1}{2}\sum_k \max\!\left(0,\, u_k + c_k(z)\right)^2$",
+                    color=TEXT, fontsize=12.5)
+        ax_hud.text(0.08, 0.052, r"$u_k \leftarrow \max\!\left(0,\, u_k + c_k(z)\right) \;\Rightarrow\; \frac{1}{s} = \frac{9 + 7\sqrt{3}}{6}$",
+                    color=GOLD, fontsize=12.5)
 
         fig.canvas.draw()
         buf = np.asarray(fig.canvas.buffer_rgba())
@@ -795,8 +802,8 @@ def render_act6(out_path):
 
         fig, ax, ax_hud = setup_frame(
             5,
-            f"Packing Atlas: n = 1 → {max(all_ns)}",
-            "Every packing strictly feasible (v = 0.00) · Density climbs from 61.9% to 88.9% at magic 3-fold vortices",
+            rf"Packing Atlas: $n = 1 \to {max(all_ns)}$",
+            r"Every packing strictly feasible ($v = 0.00$) · Density climbs from $61.9\%$ to $88.9\%$ at magic 3-fold vortices",
             gt,
         )
         draw_hex(ax)

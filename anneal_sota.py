@@ -227,7 +227,9 @@ def propose_energy_moves(q_cur, sq_e, n, s, temps_norm, rng):
         elif r < 0.52:
             # Energy-guided Ruin-and-Recreate pocket around the worst collision
             anchor = int(rng.choice(n, p=w))
-            k = int(rng.integers(5, min(int(round(8 + 8 * tn)), n // 2) + 1))
+            lo_k = min(5, max(2, n // 2))
+            hi_k = max(lo_k, min(int(round(8 + 8 * tn)), max(n // 2, 2)))
+            k = int(rng.integers(lo_k, hi_k + 1))
             d2 = (x[b] - x[b, anchor]) ** 2 + (y[b] - y[b, anchor]) ** 2
             idx = np.argsort(d2)[:k]
             cx, cy = x[b, anchor], y[b, anchor]
@@ -284,7 +286,9 @@ def propose_energy_moves(q_cur, sq_e, n, s, temps_norm, rng):
                     y[b, idx] += shift * uy
             else:
                 # Coherently snap a local patch around anchor to a new wall orientation
-                k = int(rng.integers(4, min(11, n // 2) + 1))
+                lo_k = min(4, max(2, n // 2))
+                hi_k = max(lo_k, min(11, max(n // 2, 2)))
+                k = int(rng.integers(lo_k, hi_k + 1))
                 d2 = (x[b] - x[b, anchor]) ** 2 + (y[b] - y[b, anchor]) ** 2
                 idx = np.argsort(d2)[:k]
                 t[b, idx] = float(rng.choice(_WALL_ANGLES)) + rng.normal(0.0, 0.05, size=k)

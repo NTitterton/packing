@@ -55,7 +55,21 @@ Interactive 3D viewer: **[packing.nicktitterton.com/cubes.html](https://packing.
 | 7 | 0.60302269 | 1.658312 | 19.1024 | 36.64% | ![n=7 cubes in sphere](results/cu-in-sphere/7.gif) |
 | 8 | 0.57999955 | 1.724139 | 21.4687 | 37.26% | ![n=8 cubes in sphere](results/cu-in-sphere/8.gif) |
 | 9 | 0.56455716 | 1.771300 | 23.2790 | 38.66% | ![n=9 cubes in sphere](results/cu-in-sphere/9.gif) |
-| 10 | 0.55231246 | 1.810569 | 24.8619 | 40.22% | ![n=10 cubes in sphere](results/cu-in-sphere/10.gif) |
+| 10 | 0.55231253 | 1.810569 | 24.8619 | 40.22% | ![n=10 cubes in sphere](results/cu-in-sphere/10.gif) |
+| 11 | 0.53452248 | 1.870829 | 27.4278 | 40.11% | ![n=11 cubes in sphere](results/cu-in-sphere/11.gif) |
+| 12 | 0.53452248 | 1.870829 | 27.4278 | 43.75% | ![n=12 cubes in sphere](results/cu-in-sphere/12.gif) |
+| 13 | 0.53452248 | 1.870829 | 27.4278 | 47.40% | ![n=13 cubes in sphere](results/cu-in-sphere/13.gif) |
+| 14 | 0.50265212 | 1.989448 | 32.9827 | 42.45% | ![n=14 cubes in sphere](results/cu-in-sphere/14.gif) |
+| 15 | 0.49187918 | 2.033020 | 35.1976 | 42.62% | ![n=15 cubes in sphere](results/cu-in-sphere/15.gif) |
+| 16 | 0.48507125 | 2.061553 | 36.7005 | 43.60% | ![n=16 cubes in sphere](results/cu-in-sphere/16.gif) |
+| 17 | 0.47232811 | 2.117172 | 39.7518 | 42.77% | ![n=17 cubes in sphere](results/cu-in-sphere/17.gif) |
+| 18 | 0.47016880 | 2.126896 | 40.3021 | 44.66% | ![n=18 cubes in sphere](results/cu-in-sphere/18.gif) |
+| 19 | 0.46488362 | 2.151076 | 41.6923 | 45.57% | ![n=19 cubes in sphere](results/cu-in-sphere/19.gif) |
+| 20 | 0.45878041 | 2.179692 | 43.3784 | 46.11% | ![n=20 cubes in sphere](results/cu-in-sphere/20.gif) |
+| 21 | 0.45256372 | 2.209634 | 45.1907 | 46.47% | ![n=21 cubes in sphere](results/cu-in-sphere/21.gif) |
+| 22 | 0.44775692 | 2.233355 | 46.6618 | 47.15% | ![n=22 cubes in sphere](results/cu-in-sphere/22.gif) |
+| 23 | 0.44264470 | 2.259148 | 48.2973 | 47.62% | ![n=23 cubes in sphere](results/cu-in-sphere/23.gif) |
+| 24 | 0.43642586 | 2.291340 | 50.3915 | 47.63% | ![n=24 cubes in sphere](results/cu-in-sphere/24.gif) |
 
 ## 2D Squares in a Regular Hexagon (`results/sq-in-hex/`)
 

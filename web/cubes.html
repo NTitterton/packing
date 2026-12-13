@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>3D Cubes in a Sphere — Hexpack</title>
+  <meta name="description" content="Interactive 3D explorer for packing n congruent unit cubes with free SO(3) rotation into the smallest sphere, computed via JAX GPU 15-axis SAT and Fixed-s Parallel Tempering.">
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <div class="brand">
+        <a href="index.html" class="brand-link" aria-label="Back to Hexpack home">
+          <span class="hex-mark" aria-hidden="true">⬡</span>
+          <div>
+            <h1>Hexpack · 3D</h1>
+            <p class="subtitle">Packing <em>n</em> unit cubes (free $SO(3)$ rotation) into the smallest sphere</p>
+          </div>
+        </a>
+      </div>
+      <nav class="nav-links">
+        <a href="#viewer">3D Viewer</a>
+        <a href="#chart">Density Curve</a>
+        <a href="#method3d">3D Math</a>
+        <a href="#table3d">All Packings</a>
+        <span class="nav-sep" aria-hidden="true"></span>
+        <a href="index.html" class="nav-pill-highlight">← Squares in Hex</a>
+        <a href="n45.html">n = 45 Hunt</a>
+        <a href="https://github.com/NTitterton/packing" target="_blank" rel="noopener">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Hero KPIs -->
+    <section class="kpi-strip" aria-label="3D Cubes-in-Sphere summary statistics">
+      <div class="kpi-card">
+        <span class="kpi-label">3D Packings Computed</span>
+        <span class="kpi-value" id="cKpiCount">—</span>
+        <span class="kpi-sub" id="cKpiRange">Loading 3D atlas…</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Peak Volume Density</span>
+        <span class="kpi-value accent-emerald" id="cKpiPeak">—</span>
+        <span class="kpi-sub" id="cKpiPeakN">—</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Degrees of Freedom</span>
+        <span class="kpi-value accent-gold">6n + 1</span>
+        <span class="kpi-sub">3D centers + SO(3) quaternions</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Feasibility Certification</span>
+        <span class="kpi-value accent-cyan">0.00</span>
+        <span class="kpi-sub">15-axis SAT + 8-corner sphere bound</span>
+      </div>
+    </section>
+
+    <!-- Interactive 3D Viewer -->
+    <section id="viewer" class="section">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Interactive 3D Atlas</span>
+          <h2>Explore Every 3D Cube Packing</h2>
+        </div>
+        <p class="section-desc">
+          Drag to orbit in 3D, scroll to zoom, or peel apart dense interiors with the explode slider.
+          Colors encode each cube's orientation alignment in $SO(3)$ so co-aligned crystalline blocks pop visually.
+        </p>
+      </div>
+
+      <div class="explorer-grid">
+        <div class="explorer-canvas-card">
+          <div class="canvas-topbar">
+            <div class="n-stepper">
+              <button class="icon-btn" id="cPrevN" type="button" aria-label="Previous n">‹</button>
+              <label class="n-select-wrap">
+                <span>n =</span>
+                <select id="cNSelect" aria-label="Choose number of cubes n"></select>
+              </label>
+              <button class="icon-btn" id="cNextN" type="button" aria-label="Next n">›</button>
+            </div>
+            <div class="canvas-toggles">
+              <label class="toggle-chip"><input type="checkbox" id="cAutoSpin" checked> Spin</label>
+              <label class="toggle-chip"><input type="checkbox" id="cShowSphere" checked> Glass sphere</label>
+              <label class="toggle-chip"><input type="checkbox" id="cColorOrient" checked> Color by orientation</label>
+            </div>
+          </div>
+          <canvas id="cubeCanvas" width="760" height="620" style="width:100%;height:auto;cursor:grab;display:block;border-radius:10px;background:radial-gradient(circle at 50% 42%, #131c31 0%, #090e1a 72%);"></canvas>
+          <div class="canvas-topbar" style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.14);gap:14px;flex-wrap:wrap;">
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#cbd5e1;flex:1;min-width:180px;">
+              <span>Explode</span>
+              <input type="range" id="cExplode" min="0" max="1" step="0.01" value="0" style="flex:1;">
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#cbd5e1;flex:1;min-width:180px;">
+              <span>Opacity</span>
+              <input type="range" id="cOpacity" min="0.25" max="1" step="0.02" value="0.92" style="flex:1;">
+            </label>
+            <button class="btn-secondary" id="cResetView" type="button" style="padding:5px 12px;font-size:12px;">Reset view</button>
+          </div>
+        </div>
+
+        <aside class="explorer-sidebar">
+          <div class="metric-card">
+            <h3 id="cTitle">n = 1 cube</h3>
+            <p class="method-pill" id="cMethod">—</p>
+            <dl class="metric-list">
+              <div><dt>Min sphere radius (R = 1/s)</dt><dd id="cRadius">—</dd></div>
+              <div><dt>Min sphere diameter (2/s)</dt><dd id="cDiameter">—</dd></div>
+              <div><dt>Sphere volume ($\frac{4}{3}\pi R^3$)</dt><dd id="cVolume">—</dd></div>
+              <div><dt>Volume density ($n / V$)</dt><dd id="cRatio" class="accent-emerald">—</dd></div>
+              <div><dt>Cube side in unit sphere ($s$)</dt><dd id="cSide">—</dd></div>
+              <div><dt>Certified max violation</dt><dd id="cViol" class="accent-cyan">—</dd></div>
+            </dl>
+          </div>
+
+          <div class="metric-card">
+            <h4>Quick Jump</h4>
+            <div class="quick-pills" id="cQuickPills"></div>
+          </div>
+
+          <div class="metric-card">
+            <h4>3D Asymptotics</h4>
+            <p style="font-size:13px;line-height:1.55;color:#cbd5e1;margin:0;">
+              Just like 2D squares in a hexagon suffer perimeter waste $1 - \Theta(n^{-1/2})$,
+              3D cubes in a sphere suffer <strong>surface-area waste</strong> against the curved boundary,
+              so optimal volume density approaches $1$ much more slowly:
+              $$\rho^*(n) = 1 - \Theta(n^{-1/3}).$$
+              Even at $n = 8$ ($2\times 2\times 2$ cube, $R = \sqrt{3}$), volume density is only $36.76\%$ —
+              and free 3D rotations beat axis-aligned layers as early as $n = 3$ ($R = 1.3821$ vs. $\sqrt{2} = 1.4142$)!
+            </p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Density Chart -->
+    <section id="chart" class="section">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Scaling Behavior</span>
+          <h2>Volume Density vs. Number of Cubes</h2>
+        </div>
+        <p class="section-desc">
+          Click any point to load that packing into the 3D viewer above.
+        </p>
+      </div>
+      <div class="chart-card">
+        <canvas id="cDensityChart" width="1100" height="320" style="width:100%;height:auto;display:block;"></canvas>
+      </div>
+    </section>
+
+    <!-- 3D Math -->
+    <section id="method3d" class="section">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">How It Works in 3D</span>
+          <h2>Quaternions, 15-Axis OBB SAT &amp; 3D Parallel Tempering</h2>
+        </div>
+      </div>
+
+      <div class="method-grid">
+        <article class="method-card">
+          <div class="step-badge">01</div>
+          <h3>Gimbal-Free $SO(3)$ Quaternions</h3>
+          <p>
+            Each cube $i$ has a center $c_i \in \mathbb{R}^3$ and an unconstrained quaternion $q_i \in \mathbb{R}^4$
+            normalized internally to $\hat{q}_i = q_i / \|q_i\|$, mapping smoothly to an orthonormal frame
+            $R_i = [u_i, v_i, w_i] \in SO(3)$ with no Euler-angle singularities.
+          </p>
+          <p class="formula">$$c_{i,\sigma}(z) = \left\|c_i + \tfrac{s}{2} R_i \sigma\right\|_2 - 1 \le 0, \quad \sigma \in \{-1, +1\}^3$$</p>
+        </article>
+
+        <article class="method-card">
+          <div class="step-badge">02</div>
+          <h3>Exact 15-Axis 3D OBB SAT</h3>
+          <p>
+            Two oriented 3D cubes overlap if and only if they overlap along all <strong>15 separating axes</strong>:
+            the 6 face normals $\{u_i, v_i, w_i, u_j, v_j, w_j\}$ plus the 9 edge–edge cross products
+            $a_{i,p} \times a_{j,q}$ (skipping degenerate parallel edge pairs where $\|a_{i,p} \times a_{j,q}\| \to 0$).
+          </p>
+          <p class="formula">$$\text{ov}(i, j) = \min_{a \in \mathcal{A}_{15}} \left[\tfrac{s}{2}\bigl(\|R_i^T \hat{a}\|_1 + \|R_j^T \hat{a}\|_1\bigr) - |\hat{a} \cdot (c_j - c_i)|\right]$$</p>
+        </article>
+
+        <article class="method-card">
+          <div class="step-badge">03</div>
+          <h3>Fixed-$s$ 3D GPU Parallel Tempering</h3>
+          <p>
+            Hundreds of replicas run in parallel on GPU via <code>jax.vmap</code> at a locked target cube side $s_{\text{target}}$
+            tighter than the best known packing, swapping across a geometric temperature ladder via Metropolis replica exchange
+            with 3D pocket teleports, local cluster melts, and orientation-alignment proposals.
+          </p>
+        </article>
+
+        <article class="method-card">
+          <div class="step-badge">04</div>
+          <h3>Float64 ALM &amp; Bisection Certification</h3>
+          <p>
+            Low-energy replicas are unlocked via GPU and CPU <code>float64</code> Augmented Lagrangian L-BFGS-B, then
+            exact bisection on $s$ guarantees strict non-overlap and sphere containment ($\max_k c_k(z) \le 0$) to full double precision.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Full Table -->
+    <section id="table3d" class="section">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Certified 3D Data</span>
+          <h2>All Computed Cubes-in-a-Sphere Packings</h2>
+        </div>
+      </div>
+      <div class="table-card">
+        <div class="table-scroll">
+          <table class="results-table">
+            <thead>
+              <tr>
+                <th>n</th>
+                <th>Sphere Radius (1/s)</th>
+                <th>Diameter (2/s)</th>
+                <th>Sphere Volume</th>
+                <th>Volume Density</th>
+                <th>Method</th>
+              </tr>
+            </thead>
+            <tbody id="cTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span>Hexpack · 3D Cubes in a Sphere · Certified on NVIDIA DGX Spark</span>
+      <span><a href="index.html">Squares in Hex</a> · <a href="n45.html">n = 45 Hunt</a> · <a href="https://github.com/NTitterton/packing" target="_blank" rel="noopener">GitHub</a></span>
+    </div>
+  </footer>
+
+  <script src="vendor/katex/katex.min.js"></script>
+  <script src="vendor/katex/auto-render.min.js"></script>
+  <script src="cubes.js"></script>
+</body>
+</html>

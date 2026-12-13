@@ -19,7 +19,7 @@ def build():
     os.makedirs(os.path.join(DIST, "video"), exist_ok=True)
 
     # Copy static web assets
-    for name in ("index.html", "n45.html", "styles.css", "app.js", "playground.js", "playground-ui.js", "n45.js"):
+    for name in ("index.html", "n45.html", "cubes.html", "styles.css", "app.js", "playground.js", "playground-ui.js", "n45.js", "cubes.js"):
         shutil.copy2(os.path.join(WEB, name), os.path.join(DIST, name))
 
     # Copy extra precomputed data assets (e.g. n45_landscape.json)
@@ -76,6 +76,33 @@ def build():
     out_json = os.path.join(DIST, "data", "packings.json")
     json.dump(dict(count=len(packings), packings=packings), open(out_json, "w"), separators=(",", ":"))
     print(f"Built dist/ with {len(packings)} packings ({os.path.getsize(out_json)/1024:.1f} KB JSON)")
+
+    # Build 3D Cubes-in-a-Sphere JSON bundle if present
+    cube_dir = os.path.join(ROOT, "cu-in-sphere", "results")
+    cube_files = sorted(glob.glob(os.path.join(cube_dir, "*.json")), key=lambda p: int(os.path.basename(p).split(".")[0]))
+    cubes = []
+    for f in cube_files:
+        d = json.load(open(f))
+        n = int(d["n"])
+        s = float(d["s"])
+        z = [round(float(v), 7) for v in d["z"]]
+        z[-1] = round(s, 9)
+        cubes.append(
+            dict(
+                n=n,
+                s=round(s, 9),
+                radius=round(float(d["radius"]), 7),
+                diameter=round(float(d["diameter"]), 7),
+                volume=round(float(d["volume"]), 6),
+                ratio=round(float(d["ratio"]), 6),
+                violation=float(d.get("violation", 0.0)),
+                method=d.get("method", "cube3d"),
+                z=z,
+            )
+        )
+    out_cubes = os.path.join(DIST, "data", "cubes.json")
+    json.dump(dict(count=len(cubes), packings=cubes), open(out_cubes, "w"), separators=(",", ":"))
+    print(f"Built dist/data/cubes.json with {len(cubes)} 3D packings ({os.path.getsize(out_cubes)/1024:.1f} KB JSON)")
 
 
 if __name__ == "__main__":

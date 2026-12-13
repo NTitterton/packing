@@ -10,7 +10,7 @@ Goal: maximize the square side `s` (equivalently, minimize the unit-square hexag
 ## Highlights
 - **Complete certified atlas for `n = 1–100`** (all verified strictly non-overlapping via `certify()`).
 - **6 packings above 90% density**, peaking at **`n = 82` (`91.04%`, `1/s = 5.887985`)**, with asymptotic behavior `1 - Θ(n^{-1/2})` governed by perimeter waste.
-- **SOTA benchmarks (`n ≤ 50` vs. Erich Friedman's archive):** **35 / 50 (`70%`)** within `0.05%` of known SOTA, including exact ties through `n = 33` and `n = 45` within `+0.0093%` (`4.529842` vs `4.52942`).
+- **SOTA benchmarks (`n ≤ 50` vs. Erich Friedman's archive):** **45 / 50 (`90%`)** within `0.05%` of known SOTA (**21 / 50** exact ties, including `n = 20, 24, 33, 37, 48`), with every `n ≤ 50` within `0.17%` and `n = 45` within `+0.0093%` (`4.529842` vs `4.52942`).
 - **Interactive web site (`web/`, `scripts/build_site.py`, `scripts/render_video.py`):**
   - 2m14s 1080p animated STIX-LaTeX explainer video (`web/video/hexpack_n27.mp4`).
   - Browser-native **Draw Your Own Shape** polygon SDF packer (`web/playground.js`).

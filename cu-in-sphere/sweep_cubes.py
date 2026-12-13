@@ -36,7 +36,7 @@ from cubepack.gpu import (
     propose_3d_moves,
 )
 
-OUT_DIR = "results"
+OUT_DIR = "../results/cu-in-sphere"
 
 
 def _load(n):

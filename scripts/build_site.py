@@ -9,7 +9,8 @@ from hexpack.core import metrics
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(ROOT, "dist")
 WEB = os.path.join(ROOT, "web")
-RESULTS = os.path.join(ROOT, "results")
+RESULTS = os.path.join(ROOT, "results", "sq-in-hex")
+CUBE_RESULTS = os.path.join(ROOT, "results", "cu-in-sphere")
 
 
 def build():
@@ -77,9 +78,10 @@ def build():
     json.dump(dict(count=len(packings), packings=packings), open(out_json, "w"), separators=(",", ":"))
     print(f"Built dist/ with {len(packings)} packings ({os.path.getsize(out_json)/1024:.1f} KB JSON)")
 
-    # Build 3D Cubes-in-a-Sphere JSON bundle if present
-    cube_dir = os.path.join(ROOT, "cu-in-sphere", "results")
-    cube_files = sorted(glob.glob(os.path.join(cube_dir, "*.json")), key=lambda p: int(os.path.basename(p).split(".")[0]))
+    # Build 3D Cubes-in-a-Sphere JSON bundle and copy GIFs if present
+    cube_files = sorted(glob.glob(os.path.join(CUBE_RESULTS, "*.json")), key=lambda p: int(os.path.basename(p).split(".")[0]))
+    cube_dist_dir = os.path.join(DIST, "results", "cu-in-sphere")
+    os.makedirs(cube_dist_dir, exist_ok=True)
     cubes = []
     for f in cube_files:
         d = json.load(open(f))
@@ -87,6 +89,10 @@ def build():
         s = float(d["s"])
         z = [round(float(v), 7) for v in d["z"]]
         z[-1] = round(s, 9)
+        gif_src = os.path.join(CUBE_RESULTS, f"{n}.gif")
+        if os.path.exists(gif_src):
+            shutil.copy2(gif_src, os.path.join(cube_dist_dir, f"{n}.gif"))
+        shutil.copy2(f, os.path.join(cube_dist_dir, f"{n}.json"))
         cubes.append(
             dict(
                 n=n,

@@ -5,14 +5,19 @@
     [-1, -1, -1], [-1, -1,  1], [-1,  1, -1], [-1,  1,  1],
     [ 1, -1, -1], [ 1, -1,  1], [ 1,  1, -1], [ 1,  1,  1],
   ];
-  // 6 faces with outward-facing CCW vertex indices
+  // 6 outward-facing CCW faces + their local outward normals
   const FACES = [
-    [0, 1, 3, 2], // -x
-    [4, 6, 7, 5], // +x
-    [0, 4, 5, 1], // -y
-    [2, 3, 7, 6], // +y
-    [0, 2, 6, 4], // -z
-    [1, 5, 7, 3], // +z
+    { idx: [0, 1, 3, 2], n: [-1,  0,  0] },
+    { idx: [4, 6, 7, 5], n: [ 1,  0,  0] },
+    { idx: [0, 4, 5, 1], n: [ 0, -1,  0] },
+    { idx: [2, 3, 7, 6], n: [ 0,  1,  0] },
+    { idx: [0, 2, 6, 4], n: [ 0,  0, -1] },
+    { idx: [1, 5, 7, 3], n: [ 0,  0,  1] },
+  ];
+  const EDGES = [
+    [0,1],[1,3],[3,2],[2,0],
+    [4,5],[5,7],[7,6],[6,4],
+    [0,4],[1,5],[2,6],[3,7],
   ];
 
   let PACKINGS = [];
@@ -27,15 +32,16 @@
   let showSphere = true;
   let colorByOrient = true;
   let explode = 0.0;
-  let opacity = 0.92;
+  let opacity = 0.96;
   let dragging = false;
   let lastX = 0, lastY = 0;
 
   const canvas = document.getElementById("cubeCanvas");
-  const ctx = canvas.getContext("2d");
+  const gl = canvas.getContext("webgl", { antialias: true, alpha: true, preserveDrawingBuffer: false });
   const chartCanvas = document.getElementById("cDensityChart");
   const chartCtx = chartCanvas.getContext("2d");
 
+  // --- Linear algebra helpers ---
   function quatToMat(w, x, y, z) {
     const inv = 1 / Math.hypot(w, x, y, z || 0, 1e-12);
     w *= inv; x *= inv; y *= inv; z *= inv;
@@ -46,207 +52,418 @@
     ];
   }
 
-  // Color a cube smoothly by its SO(3) orientation (mod octahedral symmetry) or index
-  function cubeHue(R, idx, n) {
-    if (!colorByOrient) return (205 + (idx * 37) % 140) % 360;
-    // Octahedral-invariant fingerprint: sorted max |axis projections| onto world axes
+  function hslToRgb(hDeg, sPct, lPct) {
+    const h = (((hDeg % 360) + 360) % 360) / 360;
+    const s = sPct / 100;
+    const l = lPct / 100;
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const x = c * (1 - Math.abs(((h * 6) % 2) - 1));
+    const m = l - c / 2;
+    const sector = Math.floor(h * 6) % 6;
+    let r = 0, g = 0, b = 0;
+    if (sector === 0) { r = c; g = x; }
+    else if (sector === 1) { r = x; g = c; }
+    else if (sector === 2) { g = c; b = x; }
+    else if (sector === 3) { g = x; b = c; }
+    else if (sector === 4) { r = x; b = c; }
+    else { r = c; b = x; }
+    return [r + m, g + m, b + m];
+  }
+
+  function cubeRgb(R, idx) {
+    if (!colorByOrient) {
+      return hslToRgb((205 + idx * 37) % 360, 70, 56);
+    }
     const vals = [
       Math.max(Math.abs(R[0][0]), Math.abs(R[0][1]), Math.abs(R[0][2])),
       Math.max(Math.abs(R[1][0]), Math.abs(R[1][1]), Math.abs(R[1][2])),
       Math.max(Math.abs(R[2][0]), Math.abs(R[2][1]), Math.abs(R[2][2])),
     ];
-    // Axis-aligned cubes -> cool cyan/blue (~202); tilted -> teal/emerald/amber/violet
-    const align = (vals[0] + vals[1] + vals[2] - 1.732) / (3 - 1.732);
+    const align = (vals[0] + vals[1] + vals[2] - 1.73205) / (3 - 1.73205);
     const tilt = Math.max(0, Math.min(1, 1 - align));
-    // Also distinguish rotation angle in XY plane
     const az = Math.atan2(R[1][0], R[0][0]);
-    const h = (205 + tilt * 155 + Math.abs(Math.sin(2 * az)) * 35) % 360;
-    return h;
+    const hue = (205 + tilt * 155 + Math.abs(Math.sin(2 * az)) * 35) % 360;
+    return hslToRgb(hue, 72, 56);
   }
 
-  function rotCamera(p) {
-    const cy = Math.cos(yaw), sy = Math.sin(yaw);
-    const cp = Math.cos(pitch), sp = Math.sin(pitch);
-    const x1 = cy * p[0] + sy * p[2];
-    const z1 = -sy * p[0] + cy * p[2];
-    const y2 = cp * p[1] - sp * z1;
-    const z2 = sp * p[1] + cp * z1;
-    return [x1, y2, z2];
-  }
-
-  function project(p, W, H, scale) {
-    const camDist = 3.6 / zoom;
-    const persp = camDist / (camDist - p[2]);
-    return [W * 0.5 + p[0] * scale * persp, H * 0.5 - p[1] * scale * persp, p[2], persp];
-  }
-
-  function drawSphereWireframe(W, H, scale, backHalf) {
-    ctx.save();
-    const rings = [-0.6, -0.3, 0, 0.3, 0.6];
-    const segs = 64;
-    ctx.lineWidth = 1;
-
-    // Latitude rings
-    for (const lat of rings) {
-      const r = Math.sqrt(Math.max(0, 1 - lat * lat));
-      ctx.beginPath();
-      let started = false;
-      for (let i = 0; i <= segs; i++) {
-        const a = (i / segs) * Math.PI * 2;
-        const p = rotCamera([r * Math.cos(a), lat, r * Math.sin(a)]);
-        const ok = backHalf ? p[2] < 0.02 : p[2] >= -0.02;
-        const pr = project(p, W, H, scale);
-        if (ok) {
-          if (!started) { ctx.moveTo(pr[0], pr[1]); started = true; }
-          else ctx.lineTo(pr[0], pr[1]);
-        } else {
-          started = false;
-        }
+  function mat4Mul(a, b) {
+    const out = new Float32Array(16);
+    for (let col = 0; col < 4; col++) {
+      for (let row = 0; row < 4; row++) {
+        out[col * 4 + row] =
+          a[0 * 4 + row] * b[col * 4 + 0] +
+          a[1 * 4 + row] * b[col * 4 + 1] +
+          a[2 * 4 + row] * b[col * 4 + 2] +
+          a[3 * 4 + row] * b[col * 4 + 3];
       }
-      ctx.strokeStyle = backHalf ? "rgba(148,163,184,0.12)" : "rgba(148,163,184,0.22)";
-      ctx.stroke();
     }
+    return out;
+  }
 
-    // Longitude meridians
+  function mat4Perspective(fovRad, aspect, near, far) {
+    const f = 1 / Math.tan(fovRad / 2);
+    const nf = 1 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, 2 * far * near * nf, 0,
+    ]);
+  }
+
+  function mat4View(yawA, pitchA, dist) {
+    const cy = Math.cos(yawA), sy = Math.sin(yawA);
+    const cp = Math.cos(pitchA), sp = Math.sin(pitchA);
+    // Rotate world by Ry(yaw) then Rx(pitch), then translate z by -dist
+    const ry = new Float32Array([
+       cy, 0, -sy, 0,
+        0, 1,   0, 0,
+       sy, 0,  cy, 0,
+        0, 0,   0, 1,
+    ]);
+    const rx = new Float32Array([
+      1,   0,  0, 0,
+      0,  cp, sp, 0,
+      0, -sp, cp, 0,
+      0,   0,  0, 1,
+    ]);
+    const tr = new Float32Array([
+      1, 0, 0, 0,
+      0, 1, 0, 0,
+      0, 0, 1, 0,
+      0, 0, -dist, 1,
+    ]);
+    return mat4Mul(tr, mat4Mul(rx, ry));
+  }
+
+  // --- WebGL setup ---
+  let progCube = null;
+  let progLine = null;
+  let progGlass = null;
+  let bufTriPos, bufTriNorm, bufTriCol, triCount = 0;
+  let bufEdgePos, edgeCount = 0;
+  let bufSphereWire, sphereWireCount = 0;
+  let bufGlassPos, bufGlassNorm, glassCount = 0;
+
+  function compileShader(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      console.error(gl.getShaderInfoLog(sh));
+    }
+    return sh;
+  }
+
+  function createProgram(vsSrc, fsSrc) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      console.error(gl.getProgramInfoLog(p));
+    }
+    return p;
+  }
+
+  function buildSphereGeometry() {
+    // 1. Latitude & longitude wireframe lines on unit sphere
+    const lines = [];
+    const segs = 72;
+    for (const lat of [-0.6, -0.3, 0, 0.3, 0.6]) {
+      const r = Math.sqrt(Math.max(0, 1 - lat * lat));
+      for (let i = 0; i < segs; i++) {
+        const a0 = (i / segs) * Math.PI * 2;
+        const a1 = ((i + 1) / segs) * Math.PI * 2;
+        lines.push(r * Math.cos(a0), lat, r * Math.sin(a0));
+        lines.push(r * Math.cos(a1), lat, r * Math.sin(a1));
+      }
+    }
     for (let m = 0; m < 6; m++) {
       const phi = (m / 6) * Math.PI;
       const cp = Math.cos(phi), sp = Math.sin(phi);
-      ctx.beginPath();
-      let started = false;
-      for (let i = 0; i <= segs; i++) {
-        const a = (i / segs) * Math.PI * 2;
-        const p = rotCamera([Math.cos(a) * cp, Math.sin(a), Math.cos(a) * sp]);
-        const ok = backHalf ? p[2] < 0.02 : p[2] >= -0.02;
-        const pr = project(p, W, H, scale);
-        if (ok) {
-          if (!started) { ctx.moveTo(pr[0], pr[1]); started = true; }
-          else ctx.lineTo(pr[0], pr[1]);
-        } else {
-          started = false;
+      for (let i = 0; i < segs; i++) {
+        const a0 = (i / segs) * Math.PI * 2;
+        const a1 = ((i + 1) / segs) * Math.PI * 2;
+        lines.push(Math.cos(a0) * cp, Math.sin(a0), Math.cos(a0) * sp);
+        lines.push(Math.cos(a1) * cp, Math.sin(a1), Math.cos(a1) * sp);
+      }
+    }
+    bufSphereWire = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufSphereWire);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lines), gl.STATIC_DRAW);
+    sphereWireCount = lines.length / 3;
+
+    // 2. Smooth UV sphere for translucent Fresnel glass shell
+    const gPos = [];
+    const gNorm = [];
+    const stacks = 28, slices = 48;
+    const rad = 1.003;
+    for (let i = 0; i < stacks; i++) {
+      const th0 = (i / stacks) * Math.PI;
+      const th1 = ((i + 1) / stacks) * Math.PI;
+      for (let j = 0; j < slices; j++) {
+        const ph0 = (j / slices) * Math.PI * 2;
+        const ph1 = ((j + 1) / slices) * Math.PI * 2;
+        const pt = (th, ph) => [
+          Math.sin(th) * Math.cos(ph),
+          Math.cos(th),
+          Math.sin(th) * Math.sin(ph),
+        ];
+        const p00 = pt(th0, ph0), p10 = pt(th1, ph0), p11 = pt(th1, ph1), p01 = pt(th0, ph1);
+        for (const v of [p00, p11, p10, p00, p01, p11]) {
+          gPos.push(v[0] * rad, v[1] * rad, v[2] * rad);
+          gNorm.push(v[0], v[1], v[2]);
         }
       }
-      ctx.strokeStyle = backHalf ? "rgba(148,163,184,0.10)" : "rgba(148,163,184,0.18)";
-      ctx.stroke();
     }
-
-    // Outer glass silhouette rim
-    if (!backHalf) {
-      const camDist = 3.6 / zoom;
-      const rimR = scale * (camDist / Math.sqrt(Math.max(0.5, camDist * camDist - 1.0)));
-      const grad = ctx.createRadialGradient(
-        W * 0.5 - rimR * 0.32, H * 0.5 - rimR * 0.34, rimR * 0.08,
-        W * 0.5, H * 0.5, rimR
-      );
-      grad.addColorStop(0, "rgba(255,255,255,0.06)");
-      grad.addColorStop(0.84, "rgba(56,189,248,0.03)");
-      grad.addColorStop(1, "rgba(56,189,248,0.16)");
-      ctx.beginPath();
-      ctx.arc(W * 0.5, H * 0.5, rimR, 0, Math.PI * 2);
-      ctx.fillStyle = grad;
-      ctx.fill();
-      ctx.lineWidth = 1.6;
-      ctx.strokeStyle = "rgba(148, 210, 255, 0.45)";
-      ctx.stroke();
-    }
-    ctx.restore();
+    bufGlassPos = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufGlassPos);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(gPos), gl.STATIC_DRAW);
+    bufGlassNorm = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufGlassNorm);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(gNorm), gl.STATIC_DRAW);
+    glassCount = gPos.length / 3;
   }
 
-  function render() {
-    const W = canvas.width, H = canvas.height;
-    ctx.clearRect(0, 0, W, H);
-    const scale = Math.min(W, H) * 0.39;
+  function initGL() {
+    if (!gl) return;
+    progCube = createProgram(
+      `attribute vec3 aPos;
+       attribute vec3 aNorm;
+       attribute vec3 aCol;
+       uniform mat4 uView;
+       uniform mat4 uProj;
+       varying vec3 vNormCam;
+       varying vec3 vCol;
+       void main() {
+         vec4 pCam = uView * vec4(aPos, 1.0);
+         vNormCam = mat3(uView) * aNorm;
+         vCol = aCol;
+         gl_Position = uProj * pCam;
+       }`,
+      `precision mediump float;
+       varying vec3 vNormCam;
+       varying vec3 vCol;
+       uniform float uAlpha;
+       void main() {
+         vec3 N = normalize(vNormCam);
+         if (!gl_FrontFacing) N = -N;
+         vec3 L1 = normalize(vec3(0.48, 0.72, 0.62));
+         vec3 L2 = normalize(vec3(-0.65, -0.35, 0.55));
+         float d1 = max(0.0, dot(N, L1));
+         float d2 = max(0.0, dot(N, L2));
+         float spec = pow(max(0.0, dot(N, normalize(L1 + vec3(0.0, 0.0, 1.0)))), 24.0) * 0.18;
+         vec3 lit = vCol * (0.36 + 0.58 * d1 + 0.22 * d2) + vec3(spec);
+         gl_FragColor = vec4(lit, uAlpha);
+       }`
+    );
 
+    progLine = createProgram(
+      `attribute vec3 aPos;
+       uniform mat4 uView;
+       uniform mat4 uProj;
+       void main() {
+         gl_Position = uProj * uView * vec4(aPos, 1.0);
+       }`,
+      `precision mediump float;
+       uniform vec4 uColor;
+       void main() {
+         gl_FragColor = uColor;
+       }`
+    );
+
+    progGlass = createProgram(
+      `attribute vec3 aPos;
+       attribute vec3 aNorm;
+       uniform mat4 uView;
+       uniform mat4 uProj;
+       varying vec3 vNormCam;
+       varying vec3 vPosCam;
+       void main() {
+         vec4 pCam = uView * vec4(aPos, 1.0);
+         vPosCam = pCam.xyz;
+         vNormCam = mat3(uView) * aNorm;
+         gl_Position = uProj * pCam;
+       }`,
+      `precision mediump float;
+       varying vec3 vNormCam;
+       varying vec3 vPosCam;
+       void main() {
+         vec3 N = normalize(vNormCam);
+         vec3 V = normalize(-vPosCam);
+         float ndv = abs(dot(N, V));
+         float fresnel = pow(1.0 - ndv, 2.8);
+         float alpha = 0.03 + 0.34 * fresnel;
+         vec3 col = mix(vec3(0.22, 0.74, 0.97), vec3(0.75, 0.91, 1.0), fresnel);
+         gl_FragColor = vec4(col, alpha);
+       }`
+    );
+
+    bufTriPos = gl.createBuffer();
+    bufTriNorm = gl.createBuffer();
+    bufTriCol = gl.createBuffer();
+    bufEdgePos = gl.createBuffer();
+    buildSphereGeometry();
+  }
+
+  function rebuildMesh() {
+    if (!gl) return;
     const p = byN.get(curN);
     if (!p) return;
-
-    if (showSphere) drawSphereWireframe(W, H, scale, true);
-
     const n = p.n;
     const z = p.z;
-    const s = p.s;
-    const half = 0.5 * s;
+    const half = 0.5 * p.s;
 
-    // Key & rim light directions in camera space
-    const L1 = [0.48, 0.72, 0.50];
-    const L2 = [-0.65, -0.35, 0.67];
-    const polys = [];
+    const triPos = [];
+    const triNorm = [];
+    const triCol = [];
+    const edgePos = [];
 
     for (let i = 0; i < n; i++) {
       const cx = z[3 * i] * (1 + explode * 0.75);
       const cy = z[3 * i + 1] * (1 + explode * 0.75);
       const cz = z[3 * i + 2] * (1 + explode * 0.75);
       const R = quatToMat(z[3 * n + 4 * i], z[3 * n + 4 * i + 1], z[3 * n + 4 * i + 2], z[3 * n + 4 * i + 3]);
-      const hue = cubeHue(R, i, n);
+      const rgb = cubeRgb(R, i);
 
-      // Transform 8 corners to camera space
-      const vertsCam = new Array(8);
-      const vertsProj = new Array(8);
+      const verts = new Array(8);
       for (let k = 0; k < 8; k++) {
         const sx = CORNERS[k][0] * half;
         const sy = CORNERS[k][1] * half;
         const sz = CORNERS[k][2] * half;
-        const wx = cx + R[0][0] * sx + R[0][1] * sy + R[0][2] * sz;
-        const wy = cy + R[1][0] * sx + R[1][1] * sy + R[1][2] * sz;
-        const wz = cz + R[2][0] * sx + R[2][1] * sy + R[2][2] * sz;
-        const vc = rotCamera([wx, wy, wz]);
-        vertsCam[k] = vc;
-        vertsProj[k] = project(vc, W, H, scale);
+        verts[k] = [
+          cx + R[0][0] * sx + R[0][1] * sy + R[0][2] * sz,
+          cy + R[1][0] * sx + R[1][1] * sy + R[1][2] * sz,
+          cz + R[2][0] * sx + R[2][1] * sy + R[2][2] * sz,
+        ];
       }
 
-      for (let f = 0; f < 6; f++) {
-        const idx = FACES[f];
-        const a = vertsCam[idx[0]], b = vertsCam[idx[1]], c = vertsCam[idx[2]], d = vertsCam[idx[3]];
-        // Face normal in camera space
-        const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-        const e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-        let nx = e1[1] * e2[2] - e1[2] * e2[1];
-        let ny = e1[2] * e2[0] - e1[0] * e2[2];
-        let nz = e1[0] * e2[1] - e1[1] * e2[0];
-        const nl = Math.hypot(nx, ny, nz) || 1;
-        nx /= nl; ny /= nl; nz /= nl;
+      for (const face of FACES) {
+        const ln = face.n;
+        const wn = [
+          R[0][0] * ln[0] + R[0][1] * ln[1] + R[0][2] * ln[2],
+          R[1][0] * ln[0] + R[1][1] * ln[1] + R[1][2] * ln[2],
+          R[2][0] * ln[0] + R[2][1] * ln[1] + R[2][2] * ln[2],
+        ];
+        const [a, b, c, d] = face.idx;
+        for (const vi of [a, b, c, a, c, d]) {
+          const v = verts[vi];
+          triPos.push(v[0], v[1], v[2]);
+          triNorm.push(wn[0], wn[1], wn[2]);
+          triCol.push(rgb[0], rgb[1], rgb[2]);
+        }
+      }
 
-        // Backface cull when nearly opaque
-        const fc = [(a[0] + b[0] + c[0] + d[0]) * 0.25, (a[1] + b[1] + c[1] + d[1]) * 0.25, (a[2] + b[2] + c[2] + d[2]) * 0.25];
-        const camDist = 3.6 / zoom;
-        const vx = -fc[0], vy = -fc[1], vz = camDist - fc[2];
-        if (opacity >= 0.85 && nx * vx + ny * vy + nz * vz < 0) continue;
-
-        const diff1 = Math.max(0, nx * L1[0] + ny * L1[1] + nz * L1[2]);
-        const diff2 = Math.max(0, nx * L2[0] + ny * L2[1] + nz * L2[2]);
-        const light = 0.28 + 0.56 * diff1 + 0.22 * diff2;
-
-        polys.push({
-          pts: [vertsProj[idx[0]], vertsProj[idx[1]], vertsProj[idx[2]], vertsProj[idx[3]]],
-          depth: fc[2],
-          hue,
-          light,
-        });
+      for (const [e0, e1] of EDGES) {
+        const v0 = verts[e0], v1 = verts[e1];
+        edgePos.push(v0[0], v0[1], v0[2], v1[0], v1[1], v1[2]);
       }
     }
 
-    // Painter's sort back-to-front
-    polys.sort((p1, p2) => p1.depth - p2.depth);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufTriPos);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(triPos), gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufTriNorm);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(triNorm), gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufTriCol);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(triCol), gl.DYNAMIC_DRAW);
+    triCount = triPos.length / 3;
 
-    for (const poly of polys) {
-      const lPct = Math.round(Math.min(78, Math.max(22, poly.light * 64)));
-      ctx.beginPath();
-      ctx.moveTo(poly.pts[0][0], poly.pts[0][1]);
-      ctx.lineTo(poly.pts[1][0], poly.pts[1][1]);
-      ctx.lineTo(poly.pts[2][0], poly.pts[2][1]);
-      ctx.lineTo(poly.pts[3][0], poly.pts[3][1]);
-      ctx.closePath();
-      ctx.fillStyle = `hsla(${poly.hue.toFixed(0)}, 68%, ${lPct}%, ${opacity})`;
-      ctx.fill();
-      ctx.lineWidth = 1.05;
-      ctx.strokeStyle = `rgba(11, 17, 32, ${Math.min(0.85, opacity + 0.1)})`;
-      ctx.stroke();
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufEdgePos);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(edgePos), gl.DYNAMIC_DRAW);
+    edgeCount = edgePos.length / 3;
+  }
+
+  function render() {
+    if (!gl || !triCount) return;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    const aspect = canvas.width / canvas.height;
+    const proj = mat4Perspective(0.68, aspect, 0.1, 30.0);
+    const view = mat4View(yaw, pitch, 3.65 / zoom);
+
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+    // 1. Solid shaded cubes with hardware Z-buffer + polygon offset so crisp edges never Z-fight
+    gl.useProgram(progCube);
+    gl.uniformMatrix4fv(gl.getUniformLocation(progCube, "uView"), false, view);
+    gl.uniformMatrix4fv(gl.getUniformLocation(progCube, "uProj"), false, proj);
+    gl.uniform1f(gl.getUniformLocation(progCube, "uAlpha"), opacity);
+
+    const aPos = gl.getAttribLocation(progCube, "aPos");
+    const aNorm = gl.getAttribLocation(progCube, "aNorm");
+    const aCol = gl.getAttribLocation(progCube, "aCol");
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufTriPos);
+    gl.enableVertexAttribArray(aPos);
+    gl.vertexAttribPointer(aPos, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufTriNorm);
+    gl.enableVertexAttribArray(aNorm);
+    gl.vertexAttribPointer(aNorm, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufTriCol);
+    gl.enableVertexAttribArray(aCol);
+    gl.vertexAttribPointer(aCol, 3, gl.FLOAT, false, 0, 0);
+
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(1.0, 1.0);
+    gl.depthMask(true);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+    gl.drawArrays(gl.TRIANGLES, 0, triCount);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.disable(gl.CULL_FACE);
+
+    gl.disableVertexAttribArray(aNorm);
+    gl.disableVertexAttribArray(aCol);
+
+    // 2. Crisp dark cube edges (tested against cube Z-buffer!)
+    gl.useProgram(progLine);
+    gl.uniformMatrix4fv(gl.getUniformLocation(progLine, "uView"), false, view);
+    gl.uniformMatrix4fv(gl.getUniformLocation(progLine, "uProj"), false, proj);
+    const lPos = gl.getAttribLocation(progLine, "aPos");
+    gl.enableVertexAttribArray(lPos);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufEdgePos);
+    gl.vertexAttribPointer(lPos, 3, gl.FLOAT, false, 0, 0);
+    gl.uniform4f(gl.getUniformLocation(progLine, "uColor"), 0.04, 0.07, 0.13, 0.92);
+    gl.drawArrays(gl.LINES, 0, edgeCount);
+
+    // 3. Glass sphere wireframe + Fresnel shell (depth-tested, no depth write!)
+    if (showSphere) {
+      gl.depthMask(false);
+      gl.bindBuffer(gl.ARRAY_BUFFER, bufSphereWire);
+      gl.vertexAttribPointer(lPos, 3, gl.FLOAT, false, 0, 0);
+      gl.uniform4f(gl.getUniformLocation(progLine, "uColor"), 0.58, 0.72, 0.88, 0.22);
+      gl.drawArrays(gl.LINES, 0, sphereWireCount);
+
+      gl.useProgram(progGlass);
+      gl.uniformMatrix4fv(gl.getUniformLocation(progGlass, "uView"), false, view);
+      gl.uniformMatrix4fv(gl.getUniformLocation(progGlass, "uProj"), false, proj);
+      const gPosLoc = gl.getAttribLocation(progGlass, "aPos");
+      const gNormLoc = gl.getAttribLocation(progGlass, "aNorm");
+      gl.bindBuffer(gl.ARRAY_BUFFER, bufGlassPos);
+      gl.enableVertexAttribArray(gPosLoc);
+      gl.vertexAttribPointer(gPosLoc, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, bufGlassNorm);
+      gl.enableVertexAttribArray(gNormLoc);
+      gl.vertexAttribPointer(gNormLoc, 3, gl.FLOAT, false, 0, 0);
+      gl.enable(gl.CULL_FACE);
+      gl.cullFace(gl.BACK);
+      gl.drawArrays(gl.TRIANGLES, 0, glassCount);
+      gl.disable(gl.CULL_FACE);
+      gl.disableVertexAttribArray(gNormLoc);
+      gl.depthMask(true);
     }
-
-    if (showSphere) drawSphereWireframe(W, H, scale, false);
   }
 
   function tick() {
-    if (autoSpin && !dragging) yaw += 0.0055;
+    if (autoSpin && !dragging) yaw += 0.006;
     render();
     requestAnimationFrame(tick);
   }
@@ -263,7 +480,6 @@
     const xOf = n => pad.l + ((n - 1) / Math.max(1, maxN - 1)) * (W - pad.l - pad.r);
     const yOf = r => H - pad.b - ((r - minR) / (maxR - minR)) * (H - pad.t - pad.b);
 
-    // Grid
     chartCtx.strokeStyle = "rgba(148,163,184,0.14)";
     chartCtx.fillStyle = "#94a3b8";
     chartCtx.font = "12px ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -276,7 +492,6 @@
       chartCtx.fillText(`${pct}%`, 12, y + 4);
     }
 
-    // Curve
     chartCtx.beginPath();
     PACKINGS.forEach((p, idx) => {
       const x = xOf(p.n), y = yOf(p.ratio * 100);
@@ -287,7 +502,6 @@
     chartCtx.lineWidth = 2.4;
     chartCtx.stroke();
 
-    // Points
     for (const p of PACKINGS) {
       const x = xOf(p.n), y = yOf(p.ratio * 100);
       const isCur = p.n === curN;
@@ -302,7 +516,6 @@
       }
     }
 
-    // X labels
     const step = maxN <= 12 ? 1 : maxN <= 24 ? 2 : 5;
     for (let n = 1; n <= maxN; n += step) {
       chartCtx.fillStyle = "#94a3b8";
@@ -327,6 +540,7 @@
     document.querySelectorAll("#cTableBody tr").forEach(tr => {
       tr.classList.toggle("active-row", Number(tr.dataset.n) === n);
     });
+    rebuildMesh();
     drawChart();
   }
 
@@ -340,17 +554,15 @@
       sel.appendChild(opt);
     }
 
-    // KPIs
     document.getElementById("cKpiCount").textContent = String(PACKINGS.length);
     document.getElementById("cKpiRange").textContent = `n = ${PACKINGS[0].n} to ${PACKINGS[PACKINGS.length - 1].n}`;
     const peak = PACKINGS.reduce((a, b) => (b.ratio > a.ratio ? b : a), PACKINGS[0]);
     document.getElementById("cKpiPeak").textContent = `${(peak.ratio * 100).toFixed(2)}%`;
     document.getElementById("cKpiPeakN").textContent = `at n = ${peak.n} (R = ${peak.radius.toFixed(4)})`;
 
-    // Quick jump pills
     const pills = document.getElementById("cQuickPills");
     pills.innerHTML = "";
-    const candidates = [1, 2, 3, 4, 5, 6, 8, 12, 16, 20, 24, 27, 32].filter(k => byN.has(k));
+    const candidates = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 16, 20, 24, 27, 32].filter(k => byN.has(k));
     for (const k of candidates) {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -360,7 +572,6 @@
       pills.appendChild(btn);
     }
 
-    // Table
     const tb = document.getElementById("cTableBody");
     tb.innerHTML = "";
     for (const p of PACKINGS) {
@@ -382,7 +593,7 @@
       tb.appendChild(tr);
     }
 
-    selectN(byN.has(6) ? 6 : PACKINGS[PACKINGS.length - 1].n);
+    selectN(byN.has(8) ? 8 : PACKINGS[PACKINGS.length - 1].n);
   }
 
   // Event bindings
@@ -420,12 +631,13 @@
   });
   document.getElementById("cAutoSpin").addEventListener("change", e => { autoSpin = e.target.checked; });
   document.getElementById("cShowSphere").addEventListener("change", e => { showSphere = e.target.checked; });
-  document.getElementById("cColorOrient").addEventListener("change", e => { colorByOrient = e.target.checked; });
-  document.getElementById("cExplode").addEventListener("input", e => { explode = Number(e.target.value); });
+  document.getElementById("cColorOrient").addEventListener("change", e => { colorByOrient = e.target.checked; rebuildMesh(); });
+  document.getElementById("cExplode").addEventListener("input", e => { explode = Number(e.target.value); rebuildMesh(); });
   document.getElementById("cOpacity").addEventListener("input", e => { opacity = Number(e.target.value); });
   document.getElementById("cResetView").addEventListener("click", () => {
     yaw = 0.62; pitch = 0.42; zoom = 1.0; explode = 0;
     document.getElementById("cExplode").value = "0";
+    rebuildMesh();
   });
 
   chartCanvas.addEventListener("click", e => {
@@ -453,6 +665,7 @@
     });
   }
 
+  initGL();
   fetch("data/cubes.json")
     .then(r => r.json())
     .then(data => {

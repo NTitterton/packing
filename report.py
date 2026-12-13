@@ -35,17 +35,23 @@ if __name__ == "__main__":
         cu_lines = [
             "## 3D Cubes in a Sphere (`results/cu-in-sphere/`)",
             "",
-            "Interactive 3D viewer: **[packing.nicktitterton.com/cubes.html](https://packing.nicktitterton.com/cubes.html)**",
+            "Interactive 3D WebGL viewer: **[packing.nicktitterton.com/cubes.html](https://packing.nicktitterton.com/cubes.html)**",
             "",
-            "| n | cube side s | sphere radius (1/s) | sphere volume | volume density | animation |",
-            "|---:|---:|---:|---:|---:|:---:|",
+            "> **Notable exact crystals & manual intervention:**",
+            "> - **`n = 8` (`R = √761/16 ≈ 1.724139`):** Two interlocking axis-aligned 4-cube C-brackets beat the $2\\times 2\\times 2$ cube ($\\sqrt{3} \\approx 1.732051$).",
+            "> - **`n = 13` (`R = √14/2 ≈ 1.870829`, `47.40%`):** Exact pyritohedral ($T_h$) shell — 1 central cube + 12 outer cubes at cyclic permutations of $(0, \\pm\\tfrac{1}{2}, \\pm 1)$.",
+            "> - **`n = 20` (`R = √19/2 ≈ 2.179449`, `manual_aligned_exact`):** *Manual intervention* — Spark's GPU PT found a `14 + 6` solution (`R = 2.179692`) whose bottom 6-cube cap sat in a flat rotational valley around the $y$-axis; manually rotating that cap to align with the other 14 cubes collapses it to the exact all-aligned cuboctahedral crystal (replacing the 3-cube central $\\mathbb{Z}^3$ pillar with a shifted 4-cube pillar).",
+            "",
+            "| n | cube side s | sphere radius (1/s) | sphere volume | volume density | method | animation |",
+            "|---:|---:|---:|---:|---:|---|:---:|",
         ]
         for r in cu_rows:
             n = r["n"]
             gif_path = f"{CU_DIR}/{n}.gif"
             pic = f"![n={n} cubes in sphere]({gif_path})" if os.path.exists(gif_path) else "—"
+            meth = r.get("method", "cube3d")
             cu_lines.append(
-                f"| {n} | {r['s']:.8f} | {r['radius']:.6f} | {r['volume']:.4f} | {r['ratio']:.2%} | {pic} |"
+                f"| {n} | {r['s']:.8f} | {r['radius']:.6f} | {r['volume']:.4f} | {r['ratio']:.2%} | `{meth}` | {pic} |"
             )
         sections.append("\n".join(cu_lines))
 

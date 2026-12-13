@@ -530,6 +530,15 @@
     document.getElementById("cNSelect").value = String(n);
     document.getElementById("cTitle").textContent = `n = ${n} ${n === 1 ? "cube" : "cubes"}`;
     document.getElementById("cMethod").textContent = p.method || "cube3d";
+    const noteEl = document.getElementById("cNote");
+    if (noteEl) {
+      if (p.note) {
+        noteEl.textContent = p.note;
+        noteEl.style.display = "block";
+      } else {
+        noteEl.style.display = "none";
+      }
+    }
     document.getElementById("cRadius").textContent = p.radius.toFixed(6);
     document.getElementById("cDiameter").textContent = p.diameter.toFixed(6);
     document.getElementById("cVolume").textContent = p.volume.toFixed(4);

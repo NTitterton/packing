@@ -103,6 +103,7 @@ def build():
                 ratio=round(float(d["ratio"]), 6),
                 violation=float(d.get("violation", 0.0)),
                 method=d.get("method", "cube3d"),
+                note=d.get("note"),
                 z=z,
             )
         )

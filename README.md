@@ -77,6 +77,9 @@ Interactive 3D WebGL viewer: **[packing.nicktitterton.com/cubes.html](https://pa
 | 24 | 0.43642586 | 2.291340 | 50.3915 | 47.63% | `cube3d_pt` | ![n=24 cubes in sphere](results/cu-in-sphere/24.gif) |
 | 25 | 0.43457779 | 2.301084 | 51.0371 | 48.98% | `cube3d_pt` | ![n=25 cubes in sphere](results/cu-in-sphere/25.gif) |
 | 26 | 0.42885289 | 2.331802 | 53.1084 | 48.96% | `cube3d_pt` | ![n=26 cubes in sphere](results/cu-in-sphere/26.gif) |
+| 27 | 0.42275467 | 2.365438 | 55.4400 | 48.70% | `cube3d_pt` | ![n=27 cubes in sphere](results/cu-in-sphere/27.gif) |
+| 28 | 0.41875507 | 2.388031 | 57.0438 | 49.09% | `cube3d_pt` | ![n=28 cubes in sphere](results/cu-in-sphere/28.gif) |
+| 29 | 0.41502195 | 2.409511 | 58.5970 | 49.49% | `cube3d_pt` | ![n=29 cubes in sphere](results/cu-in-sphere/29.gif) |
 
 ## 2D Squares in a Regular Hexagon (`results/sq-in-hex/`)
 

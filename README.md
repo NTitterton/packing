@@ -80,6 +80,11 @@ Interactive 3D WebGL viewer: **[packing.nicktitterton.com/cubes.html](https://pa
 | 27 | 0.42275467 | 2.365438 | 55.4400 | 48.70% | `cube3d_pt` | ![n=27 cubes in sphere](results/cu-in-sphere/27.gif) |
 | 28 | 0.41875507 | 2.388031 | 57.0438 | 49.09% | `cube3d_pt` | ![n=28 cubes in sphere](results/cu-in-sphere/28.gif) |
 | 29 | 0.41502195 | 2.409511 | 58.5970 | 49.49% | `cube3d_pt` | ![n=29 cubes in sphere](results/cu-in-sphere/29.gif) |
+| 30 | 0.41137538 | 2.430870 | 60.1691 | 49.86% | `cube3d_pt` | ![n=30 cubes in sphere](results/cu-in-sphere/30.gif) |
+| 31 | 0.40970363 | 2.440789 | 60.9087 | 50.90% | `cube3d_pt` | ![n=31 cubes in sphere](results/cu-in-sphere/31.gif) |
+| 32 | 0.40820831 | 2.449730 | 61.5805 | 51.96% | `cube3d_pt` | ![n=32 cubes in sphere](results/cu-in-sphere/32.gif) |
+| 33 | 0.40173396 | 2.489210 | 64.6060 | 51.08% | `cube3d_pt` | ![n=33 cubes in sphere](results/cu-in-sphere/33.gif) |
+| 34 | 0.39810177 | 2.511921 | 66.3906 | 51.21% | `cube3d_pt` | ![n=34 cubes in sphere](results/cu-in-sphere/34.gif) |
 
 ## 2D Squares in a Regular Hexagon (`results/sq-in-hex/`)
 

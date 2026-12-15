@@ -571,7 +571,7 @@
 
     const pills = document.getElementById("cQuickPills");
     pills.innerHTML = "";
-    const candidates = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 16, 20, 24, 27, 32].filter(k => byN.has(k));
+    const candidates = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 16, 20, 24, 27, 32, 36].filter(k => byN.has(k));
     for (const k of candidates) {
       const btn = document.createElement("button");
       btn.type = "button";

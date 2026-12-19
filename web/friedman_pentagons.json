@@ -1,0 +1,252 @@
+{
+  "1": {
+    "val": 0.85065,
+    "label": "0.85065+",
+    "note": "r = &radic;((5+&radic;5)/10) = .85065+ Trivial."
+  },
+  "2": {
+    "val": 1.53884,
+    "label": "1.53884+",
+    "note": "r = &radic;(5+2&radic;5)/2 = 1.53884+ Trivial."
+  },
+  "3": {
+    "val": 1.61803,
+    "label": "1.61803+",
+    "note": "r = (1+&radic;5)/2 = 1.61803+ Trivial."
+  },
+  "4": {
+    "val": 1.82971,
+    "label": "1.82971+",
+    "note": "r = 1.82971+ Found by Jonathan Viquerat in April 2026."
+  },
+  "5": {
+    "val": 2.03271,
+    "label": "2.03271+",
+    "note": "r = 2.03271+ Found by Jonathan Viquerat in April 2026."
+  },
+  "6": {
+    "val": 2.22703,
+    "label": "2.22703+",
+    "note": "r = &radic;((25+11&radic;5)/10) = 2.22703+ Found by Jonathan Viquerat in April 2026."
+  },
+  "7": {
+    "val": 2.2947,
+    "label": "2.29470+",
+    "note": "r = 2.29470+ Found by Jake Loyd in June 2026."
+  },
+  "8": {
+    "val": 2.48128,
+    "label": "2.48128+",
+    "note": "r = 2.48128+ Found by Jonathan Viquerat in April 2026."
+  },
+  "9": {
+    "val": 2.70169,
+    "label": "2.70169+",
+    "note": "r = 2.70169+ Found by Jake Loyd in June 2026."
+  },
+  "10": {
+    "val": 2.79767,
+    "label": "2.79767+",
+    "note": "r = 2.79767+ Found by Yanis Gomes in October 2026."
+  },
+  "11": {
+    "val": 2.90171,
+    "label": "2.90171+",
+    "note": "r = 2.90171+ Found by Jake Loyd in June 2026."
+  },
+  "12": {
+    "val": 3.01808,
+    "label": "3.01808+",
+    "note": "r = 3.01808+ Found by Jake Loyd in June 2026."
+  },
+  "13": {
+    "val": 3.07768,
+    "label": "3.07768+",
+    "note": "r = 3.07768+ Found by Jake Loyd in June 2026."
+  },
+  "14": {
+    "val": 3.23376,
+    "label": "3.23376+",
+    "note": "r = 3.23376+ Found by Aapo Lipponen in October 2026."
+  },
+  "15": {
+    "val": 3.33877,
+    "label": "3.33877+",
+    "note": "r = 3.33877+ Found by Jake Loyd in June 2026."
+  },
+  "16": {
+    "val": 3.43656,
+    "label": "3.43656+",
+    "note": "r = 3.43656+ Found by Aapo Lipponen in October 2026."
+  },
+  "17": {
+    "val": 3.50888,
+    "label": "3.50888+",
+    "note": "r = 3.50888+ Found by Jake Loyd in June 2026."
+  },
+  "18": {
+    "val": 3.61619,
+    "label": "3.61619+",
+    "note": "r = 3.61619+ Found by Jake Loyd in June 2026."
+  },
+  "19": {
+    "val": 3.67189,
+    "label": "3.67189+",
+    "note": "r = 3.67189+ Found by Jake Loyd in June 2026."
+  },
+  "20": {
+    "val": 3.80052,
+    "label": "3.80052+",
+    "note": "r = 3.80052+ Found by Jake Loyd in June 2026."
+  },
+  "21": {
+    "val": 3.90693,
+    "label": "3.90693+",
+    "note": "r = 3.90693+ Found by Haowei Lin in July 2026."
+  },
+  "22": {
+    "val": 3.9978,
+    "label": "3.99780+",
+    "note": "r = 3.99780+ Found by Yanis Gomes in October 2026."
+  },
+  "23": {
+    "val": 4.07193,
+    "label": "4.07193+",
+    "note": "r = 4.07193+ Found by Haowei Lin in July 2026."
+  },
+  "24": {
+    "val": 4.12402,
+    "label": "4.12402+",
+    "note": "r = 4.12402+ Found by Haowei Lin in July 2026."
+  },
+  "25": {
+    "val": 4.23685,
+    "label": "4.23685+",
+    "note": "r = 4.23685+ Found by Yanis Gomes in October 2026."
+  },
+  "26": {
+    "val": 4.29463,
+    "label": "4.29463+",
+    "note": "r = 4.29463+ Found by Joost de Winter in September 2026."
+  },
+  "27": {
+    "val": 4.35567,
+    "label": "4.35567+",
+    "note": "r = 4.35567+ Found by Joost de Winter in September 2026."
+  },
+  "28": {
+    "val": 4.4612,
+    "label": "4.46120+",
+    "note": "r = 4.46120+ Found by Joost de Winter in September 2026."
+  },
+  "29": {
+    "val": 4.52357,
+    "label": "4.52357+",
+    "note": "r = 4.52357+ Found by Joost de Winter in September 2026."
+  },
+  "30": {
+    "val": 4.59243,
+    "label": "4.59243+",
+    "note": "r = 4.59243+ Found by Joshua Wolk in September 2026."
+  },
+  "31": {
+    "val": 4.68222,
+    "label": "4.68222+",
+    "note": "r = 4.68222+ Found by Joshua Wolk in September 2026."
+  },
+  "32": {
+    "val": 4.74404,
+    "label": "4.74404+",
+    "note": "r = 4.74404+ Found by Joost de Winter in September 2026."
+  },
+  "33": {
+    "val": 4.80575,
+    "label": "4.80575+",
+    "note": "r = 4.80575+ Found by Joost de Winter in September 2026."
+  },
+  "34": {
+    "val": 4.86846,
+    "label": "4.86846+",
+    "note": "r = 4.86846+ Found by Joshua Wolk in September 2026."
+  },
+  "35": {
+    "val": 4.9249,
+    "label": "4.92490+",
+    "note": "r = 4.92490+ Found by Joost de Winter in September 2026."
+  },
+  "36": {
+    "val": 4.99359,
+    "label": "4.99359+",
+    "note": "r = 4.99359+ Found by Joshua Wolk in September 2026."
+  },
+  "37": {
+    "val": 5.06453,
+    "label": "5.06453+",
+    "note": "r = 5.06453+ Found by Joshua Wolk in September 2026."
+  },
+  "38": {
+    "val": 5.14429,
+    "label": "5.14429+",
+    "note": "r = 5.14429+ Found by Joshua Wolk in September 2026."
+  },
+  "39": {
+    "val": 5.21035,
+    "label": "5.21035+",
+    "note": "r = 5.21035+ Found by Joshua Wolk in September 2026."
+  },
+  "40": {
+    "val": 5.26096,
+    "label": "5.26096+",
+    "note": "r = 5.26096+ Found by Joshua Wolk in September 2026."
+  },
+  "41": {
+    "val": 5.32725,
+    "label": "5.32725+",
+    "note": "r = 5.32725+ Found by Joshua Wolk in September 2026."
+  },
+  "42": {
+    "val": 5.39028,
+    "label": "5.39028+",
+    "note": "r = 5.39028+ Found by Beppe Bjo\u0308rkland in October 2026."
+  },
+  "43": {
+    "val": 5.44947,
+    "label": "5.44947+",
+    "note": "r = 5.44947+ Found by Joshua Wolk in September 2026."
+  },
+  "44": {
+    "val": 5.50397,
+    "label": "5.50397+",
+    "note": "r = 5.50397+ Found by Joshua Wolk in September 2026."
+  },
+  "45": {
+    "val": 5.56274,
+    "label": "5.56274+",
+    "note": "r = 5.56274+ Found by Beppe Bjo\u0308rkland in October 2026."
+  },
+  "46": {
+    "val": 5.61956,
+    "label": "5.61956+",
+    "note": "r = 5.61956+ Found by Beppe Bjo\u0308rkland in October 2026."
+  },
+  "47": {
+    "val": 5.67785,
+    "label": "5.67785+",
+    "note": "r = 5.67785+ Found by Jonathan Gunawan in December 2026."
+  },
+  "48": {
+    "val": 5.73547,
+    "label": "5.73547+",
+    "note": "r = 5.73547+ Found by Joshua Wolk in September 2026."
+  },
+  "49": {
+    "val": 5.79341,
+    "label": "5.79341+",
+    "note": "r = 5.79341+ Found by Joshua Wolk in September 2026."
+  },
+  "50": {
+    "val": 5.84585,
+    "label": "5.84585+",
+    "note": "r = 5.84585+ Found by Yanis Gomes in October 2026."
+  }
+}

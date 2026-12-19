@@ -13,6 +13,7 @@ from hexpack.plot import draw
 
 SQ_DIR = "results/sq-in-hex"
 CU_DIR = "results/cu-in-sphere"
+PE_DIR = "results/pent-in-circle"
 
 
 if __name__ == "__main__":
@@ -22,6 +23,8 @@ if __name__ == "__main__":
 
     sq_rows = sorted((json.load(open(f)) for f in glob.glob(f"{SQ_DIR}/*.json")), key=lambda r: r["n"])
     cu_rows = sorted((json.load(open(f)) for f in glob.glob(f"{CU_DIR}/*.json")), key=lambda r: r["n"])
+    pe_rows = sorted((json.load(open(f)) for f in glob.glob(f"{PE_DIR}/*.json")), key=lambda r: r["n"])
+    fr_pent = json.load(open("web/friedman_pentagons.json")) if os.path.exists("web/friedman_pentagons.json") else {}
 
     if args.redraw:
         for r in sq_rows:
@@ -30,6 +33,26 @@ if __name__ == "__main__":
             subprocess.check_call([sys.executable, "cu-in-sphere/render_gifs.py", "--force"])
 
     sections = [open("README.head.md").read().rstrip()]
+
+    if pe_rows:
+        pe_lines = [
+            "## 2D Regular Pentagons in a Circle (`results/pent-in-circle/`)",
+            "",
+            "Interactive 2D explorer: **[packing.nicktitterton.com/pentagons.html](https://packing.nicktitterton.com/pentagons.html)**",
+            "",
+            "| n | pentagon side a | circle radius (1/a) | Friedman SOTA | area density | method | picture |",
+            "|---:|---:|---:|---:|---:|---|:---:|",
+        ]
+        for r in pe_rows:
+            n = r["n"]
+            png_path = f"{PE_DIR}/{n}.png"
+            pic = f"![n={n} pentagons in circle]({png_path})" if os.path.exists(png_path) else "—"
+            fr = fr_pent.get(str(n), {}).get("label", "—")
+            meth = r.get("method", "pent2d")
+            pe_lines.append(
+                f"| {n} | {r['a']:.8f} | {r['radius']:.6f} | {fr} | {r['ratio']:.2%} | `{meth}` | {pic} |"
+            )
+        sections.append("\n".join(pe_lines))
 
     if cu_rows:
         cu_lines = [
@@ -69,4 +92,4 @@ if __name__ == "__main__":
     sections.append("\n".join(sq_lines))
 
     open("README.md", "w").write("\n\n".join(sections) + "\n")
-    print(f"Updated README.md ({len(cu_rows)} 3D cube packings, {len(sq_rows)} 2D square packings)")
+    print(f"Updated README.md ({len(pe_rows)} pentagon packings, {len(cu_rows)} 3D cube packings, {len(sq_rows)} 2D square packings)")

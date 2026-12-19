@@ -40,6 +40,23 @@ python3 -m venv .venv && .venv/bin/pip install numpy scipy jax matplotlib optax
 .venv/bin/python scripts/build_site.py                                 # Build static site in dist/
 ```
 
+## 2D Regular Pentagons in a Circle (`results/pent-in-circle/`)
+
+Interactive 2D explorer: **[packing.nicktitterton.com/pentagons.html](https://packing.nicktitterton.com/pentagons.html)**
+
+| n | pentagon side a | circle radius (1/a) | Friedman SOTA | area density | method | picture |
+|---:|---:|---:|---:|---:|---|:---:|
+| 1 | 1.17557050 | 0.850651 | 0.85065+ | 75.68% | `exact_closed_form` | ![n=1 pentagons in circle](results/pent-in-circle/1.png) |
+| 2 | 0.64983939 | 1.538842 | 1.53884+ | 46.25% | `pent_phase1` | ![n=2 pentagons in circle](results/pent-in-circle/2.png) |
+| 3 | 0.61803399 | 1.618034 | 1.61803+ | 62.75% | `pent_hybrid_pt` | ![n=3 pentagons in circle](results/pent-in-circle/3.png) |
+| 4 | 0.54653306 | 1.829715 | 1.82971+ | 65.43% | `pent_hybrid_pt` | ![n=4 pentagons in circle](results/pent-in-circle/4.png) |
+| 5 | 0.49195279 | 2.032715 | 2.03271+ | 66.27% | `pent_phase1` | ![n=5 pentagons in circle](results/pent-in-circle/5.png) |
+| 6 | 0.44902798 | 2.227033 | 2.22703+ | 66.25% | `pent_phase1` | ![n=6 pentagons in circle](results/pent-in-circle/6.png) |
+| 7 | 0.43578494 | 2.294710 | 2.29470+ | 72.80% | `pent_hybrid_pt` | ![n=7 pentagons in circle](results/pent-in-circle/7.png) |
+| 8 | 0.40301777 | 2.481280 | 2.48128+ | 71.16% | `pent_hybrid_pt` | ![n=8 pentagons in circle](results/pent-in-circle/8.png) |
+| 9 | 0.37013782 | 2.701696 | 2.70169+ | 67.53% | `pent_phase1` | ![n=9 pentagons in circle](results/pent-in-circle/9.png) |
+| 10 | 0.35743908 | 2.797680 | 2.79767+ | 69.97% | `pent_phase1` | ![n=10 pentagons in circle](results/pent-in-circle/10.png) |
+
 ## 3D Cubes in a Sphere (`results/cu-in-sphere/`)
 
 Interactive 3D WebGL viewer: **[packing.nicktitterton.com/cubes.html](https://packing.nicktitterton.com/cubes.html)**

@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pentagons in a Circle — Hexpack</title>
+  <meta name="description" content="GPU-parallel 10-axis SAT, Ice-Ray double-lattice blueprints, and Fixed-a Parallel Tempering with 36-degree inversion flips for packing n regular pentagons in a circle.">
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <div class="brand">
+        <a href="index.html" class="brand-link" aria-label="Back to Hexpack home">
+          <span class="hex-mark" aria-hidden="true">⬠</span>
+          <div>
+            <h1>Hexpack · Pentagons</h1>
+            <p class="subtitle">Packing <em>n</em> unit regular pentagons into the smallest circle</p>
+          </div>
+        </a>
+      </div>
+      <nav class="nav-links">
+        <a href="#explorer">Explorer</a>
+        <a href="#chart">Density Curve</a>
+        <a href="#method">How It Works</a>
+        <a href="#table">All Packings</a>
+        <span class="nav-sep" aria-hidden="true"></span>
+        <a href="index.html">Squares in Hex</a>
+        <a href="cubes.html">3D Cubes</a>
+        <a href="n45.html">n = 45 Hunt</a>
+        <a href="https://github.com/NTitterton/packing" target="_blank" rel="noopener">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Hero KPIs -->
+    <section class="kpi-strip" aria-label="Pentagons-in-Circle summary statistics">
+      <div class="kpi-card">
+        <span class="kpi-label">Packings Computed</span>
+        <span class="kpi-value" id="pKpiCount">—</span>
+        <span class="kpi-sub" id="pKpiRange">Loading atlas…</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Peak Area Density</span>
+        <span class="kpi-value accent-emerald" id="pKpiPeak">—</span>
+        <span class="kpi-sub" id="pKpiPeakN">Infinite Ice-Ray ceiling: 92.13%</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Within 0.05% of SOTA</span>
+        <span class="kpi-value accent-gold" id="pKpiSota">—</span>
+        <span class="kpi-sub">vs. Erich Friedman's archive</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Feasibility Certification</span>
+        <span class="kpi-value accent-cyan">0.00</span>
+        <span class="kpi-sub">10-axis SAT + exact HiGHS LP</span>
+      </div>
+    </section>
+
+    <!-- Interactive Explorer -->
+    <section id="explorer" class="section">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Interactive 2D Atlas</span>
+          <h2>Explore Every Pentagon Packing</h2>
+        </div>
+        <p class="section-desc">
+          5-fold symmetry cannot tile the plane — so every $n$ invents interlocking rosettes, chiral pinwheels,
+          and Ice-Ray double-rows. Colors encode orientation mod $72^\circ$ so inverted ($36^\circ$-offset) tooth pairs pop.
+        </p>
+      </div>
+
+      <div class="explorer-grid">
+        <div class="explorer-canvas-card">
+          <div class="canvas-topbar">
+            <div class="n-stepper">
+              <button class="icon-btn" id="pPrevN" type="button" aria-label="Previous n">‹</button>
+              <label class="n-select-wrap">
+                <span>n =</span>
+                <select id="pNSelect" aria-label="Choose number of pentagons n"></select>
+              </label>
+              <button class="icon-btn" id="pNextN" type="button" aria-label="Next n">›</button>
+            </div>
+            <div class="canvas-toggles">
+              <label class="toggle-chip"><input type="checkbox" id="pColorOrient" checked> Color by angle</label>
+              <label class="toggle-chip"><input type="checkbox" id="pShowContacts"> Contacts</label>
+              <label class="toggle-chip"><input type="checkbox" id="pShowIdx"> Numbers</label>
+            </div>
+          </div>
+          <canvas id="pentCanvas" width="760" height="620" style="width:100%;height:auto;display:block;border-radius:10px;background:radial-gradient(circle at 50% 45%, #131c31 0%, #090e1a 75%);cursor:grab;"></canvas>
+          <div class="canvas-topbar" style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.14);gap:14px;flex-wrap:wrap;">
+            <span style="font-size:12.5px;color:#94a3b8;">Drag to rotate circle</span>
+            <div style="display:flex;gap:8px;margin-left:auto;">
+              <a class="btn-secondary" id="pDlPng" href="#" download style="padding:5px 12px;font-size:12px;">Download PNG</a>
+              <a class="btn-secondary" id="pDlJson" href="#" download style="padding:5px 12px;font-size:12px;">Download JSON</a>
+            </div>
+          </div>
+        </div>
+
+        <aside class="explorer-sidebar">
+          <div class="metric-card">
+            <h3 id="pTitle">n = 1 pentagon</h3>
+            <p class="method-pill" id="pMethod">—</p>
+            <dl class="metric-list">
+              <div><dt>Circle radius ($r = 1/a$)</dt><dd id="pRadius">—</dd></div>
+              <div><dt>Friedman SOTA ($r^*$)</dt><dd id="pSota" class="accent-gold">—</dd></div>
+              <div><dt>Gap vs. SOTA</dt><dd id="pGap">—</dd></div>
+              <div><dt>Area density ($\rho$)</dt><dd id="pRatio" class="accent-emerald">—</dd></div>
+              <div><dt>Circle area ($\pi r^2$)</dt><dd id="pArea">—</dd></div>
+              <div><dt>Pentagon side in unit circle ($a$)</dt><dd id="pSide">—</dd></div>
+              <div><dt>Exact LP max overlap</dt><dd id="pViol" class="accent-cyan">—</dd></div>
+            </dl>
+          </div>
+
+          <div class="metric-card">
+            <h4>Quick Jump</h4>
+            <div class="quick-pills" id="pQuickPills"></div>
+          </div>
+
+          <div class="metric-card">
+            <h4>Why Pentagons Can't Tile</h4>
+            <p style="font-size:13px;line-height:1.55;color:#cbd5e1;margin:0;">
+              Because a regular pentagon's interior angle ($108^\circ$) doesn't divide $360^\circ$,
+              no periodic tiling can reach $100\%$. The densest infinite plane packing is the famous
+              <strong>Ice-Ray double lattice</strong> (Kuperberg &amp; Henley) at
+              $$\rho_\infty = \frac{5 - \sqrt{5}}{3} \approx 92.131\%,$$
+              so optimal circle packings climb toward $92.131\% - \Theta(n^{-1/2})$.
+            </p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Density Chart -->
+    <section id="chart" class="section">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Scaling Behavior</span>
+          <h2>Area Density vs. Number of Pentagons</h2>
+        </div>
+        <p class="section-desc">
+          Click any point to inspect that packing above. The dashed ceiling marks the $92.13\%$ infinite Ice-Ray limit.
+        </p>
+      </div>
+      <div class="chart-card">
+        <canvas id="pDensityChart" width="1100" height="320" style="width:100%;height:auto;display:block;cursor:pointer;"></canvas>
+      </div>
+    </section>
+
+    <!-- Math & Method -->
+    <section id="method" class="section">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">How It Works</span>
+          <h2>10-Axis Convex SAT, Ice-Ray Seeds &amp; $36^\circ$ Inversion Tempering</h2>
+        </div>
+      </div>
+
+      <div class="method-grid">
+        <article class="method-card">
+          <div class="step-badge">01</div>
+          <h3>Exact 10-Axis Pentagon SAT</h3>
+          <p>
+            Unlike centrally symmetric squares (4 axes), regular pentagons are asymmetric. Two pentagons overlap
+            if and only if their 5-vertex projections overlap along all <strong>10 outward edge normals</strong>:
+          </p>
+          <p class="formula">$$\text{ov}(i, j) = \min_{\hat{n} \in \mathcal{N}_i \cup \mathcal{N}_j} \Bigl(\min(U_i, U_j) - \max(L_i, L_j)\Bigr)$$</p>
+        </article>
+
+        <article class="method-card">
+          <div class="step-badge">02</div>
+          <h3>Ice-Ray &amp; Rosette Blueprints</h3>
+          <p>
+            GPU multi-start inflation combines clipped <strong>Ice-Ray double-rows</strong> (alternating upright &amp; inverted rows),
+            concentric rings with flat edges tangent to the rim, and exact $C_5, C_3, C_2, D_1$ symmetry seeds.
+          </p>
+        </article>
+
+        <article class="method-card">
+          <div class="step-badge">03</div>
+          <h3>Fixed-$a$ GPU Parallel Tempering</h3>
+          <p>
+            Locks pentagon side $a$ strictly tighter than Friedman's SOTA and runs a 512-chain GPU replica-exchange ladder
+            with a dedicated <strong>$36^\circ$ ($\equiv 180^\circ$ inversion) flip move</strong> so teeth interlock across barriers.
+          </p>
+        </article>
+
+        <article class="method-card">
+          <div class="step-badge">04</div>
+          <h3>Dual Certification (Bisection + LP)</h3>
+          <p>
+            Every saved packing is polished in <code>float64</code> Augmented Lagrangian L-BFGS-B, certified by exact bisection
+            on $a$, and independently verified by a <strong>HiGHS Linear Program</strong> proving a separating hyperplane for every pair.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <!-- Full Results Table -->
+    <section id="table" class="section">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Certified Data</span>
+          <h2>All Computed Pentagons-in-a-Circle Packings</h2>
+        </div>
+      </div>
+      <div class="table-card">
+        <div class="table-scroll">
+          <table class="results-table">
+            <thead>
+              <tr>
+                <th>n</th>
+                <th>Circle Radius (1/a)</th>
+                <th>Friedman SOTA</th>
+                <th>Gap</th>
+                <th>Area Density</th>
+                <th>Method</th>
+                <th>PNG</th>
+              </tr>
+            </thead>
+            <tbody id="pTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <span>Hexpack · Regular Pentagons in a Circle · Certified on NVIDIA DGX Spark</span>
+      <span><a href="index.html">Squares in Hex</a> · <a href="cubes.html">3D Cubes</a> · <a href="n45.html">n = 45 Hunt</a> · <a href="https://github.com/NTitterton/packing" target="_blank" rel="noopener">GitHub</a></span>
+    </div>
+  </footer>
+
+  <script src="vendor/katex/katex.min.js"></script>
+  <script src="vendor/katex/auto-render.min.js"></script>
+  <script src="pentagons.js"></script>
+</body>
+</html>

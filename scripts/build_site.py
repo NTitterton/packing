@@ -11,6 +11,7 @@ DIST = os.path.join(ROOT, "dist")
 WEB = os.path.join(ROOT, "web")
 RESULTS = os.path.join(ROOT, "results", "sq-in-hex")
 CUBE_RESULTS = os.path.join(ROOT, "results", "cu-in-sphere")
+PENT_RESULTS = os.path.join(ROOT, "results", "pent-in-circle")
 
 
 def build():
@@ -20,7 +21,7 @@ def build():
     os.makedirs(os.path.join(DIST, "video"), exist_ok=True)
 
     # Copy static web assets
-    for name in ("index.html", "n45.html", "cubes.html", "styles.css", "app.js", "playground.js", "playground-ui.js", "n45.js", "cubes.js"):
+    for name in ("index.html", "n45.html", "cubes.html", "pentagons.html", "styles.css", "app.js", "playground.js", "playground-ui.js", "n45.js", "cubes.js", "pentagons.js"):
         shutil.copy2(os.path.join(WEB, name), os.path.join(DIST, name))
 
     # Copy extra precomputed data assets (e.g. n45_landscape.json)
@@ -110,6 +111,43 @@ def build():
     out_cubes = os.path.join(DIST, "data", "cubes.json")
     json.dump(dict(count=len(cubes), packings=cubes), open(out_cubes, "w"), separators=(",", ":"))
     print(f"Built dist/data/cubes.json with {len(cubes)} 3D packings ({os.path.getsize(out_cubes)/1024:.1f} KB JSON)")
+
+    # Build 2D Pentagons-in-a-Circle JSON bundle and copy PNG/JSON if present
+    fr_pent_path = os.path.join(WEB, "friedman_pentagons.json")
+    fr_pent = json.load(open(fr_pent_path)) if os.path.exists(fr_pent_path) else {}
+    pent_files = sorted(glob.glob(os.path.join(PENT_RESULTS, "*.json")), key=lambda p: int(os.path.basename(p).split(".")[0]))
+    pent_dist_dir = os.path.join(DIST, "results", "pent-in-circle")
+    os.makedirs(pent_dist_dir, exist_ok=True)
+    pents = []
+    for f in pent_files:
+        d = json.load(open(f))
+        n = int(d["n"])
+        a = float(d["a"])
+        z = [round(float(v), 7) for v in d["z"]]
+        z[-1] = round(a, 9)
+        png_src = os.path.join(PENT_RESULTS, f"{n}.png")
+        if os.path.exists(png_src):
+            shutil.copy2(png_src, os.path.join(pent_dist_dir, f"{n}.png"))
+        shutil.copy2(f, os.path.join(pent_dist_dir, f"{n}.json"))
+        frp = fr_pent.get(str(n))
+        pents.append(
+            dict(
+                n=n,
+                a=round(a, 9),
+                radius=round(float(d["radius"]), 7),
+                circle_area=round(float(d["circle_area"]), 6),
+                ratio=round(float(d["ratio"]), 6),
+                violation=float(d.get("violation", 0.0)),
+                lp_max_ov=float(d.get("lp_max_ov", 0.0)),
+                method=d.get("method", "pent2d"),
+                friedman=frp["val"] if frp else None,
+                friedman_label=frp["label"] if frp else None,
+                z=z,
+            )
+        )
+    out_pents = os.path.join(DIST, "data", "pentagons.json")
+    json.dump(dict(count=len(pents), packings=pents), open(out_pents, "w"), separators=(",", ":"))
+    print(f"Built dist/data/pentagons.json with {len(pents)} pentagon packings ({os.path.getsize(out_pents)/1024:.1f} KB JSON)")
 
 
 if __name__ == "__main__":

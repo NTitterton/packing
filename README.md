@@ -71,6 +71,21 @@ Interactive 2D explorer: **[packing.nicktitterton.com/pentagons.html](https://pa
 | 23 | 0.24557218 | 4.072122 | 4.07193+ | 75.96% | `pent_hybrid_pt` | ![n=23 pentagons in circle](results/pent-in-circle/23.png) |
 | 24 | 0.24247595 | 4.124120 | 4.12402+ | 77.28% | `pent_hybrid_pt` | ![n=24 pentagons in circle](results/pent-in-circle/24.png) |
 | 25 | 0.23601140 | 4.237083 | 4.23685+ | 76.26% | `pent_cold_pt` | ![n=25 pentagons in circle](results/pent-in-circle/25.png) |
+| 26 | 0.23279248 | 4.295671 | 4.29463+ | 77.16% | `pent_cold_pt` | ![n=26 pentagons in circle](results/pent-in-circle/26.png) |
+| 27 | 0.22955575 | 4.356240 | 4.35567+ | 77.92% | `pent_cold_pt` | ![n=27 pentagons in circle](results/pent-in-circle/27.png) |
+| 28 | 0.22407662 | 4.462759 | 4.46120+ | 76.99% | `pent_cold_pt` | ![n=28 pentagons in circle](results/pent-in-circle/28.png) |
+| 29 | 0.22104274 | 4.524012 | 4.52357+ | 77.60% | `pent_cold_pt` | ![n=29 pentagons in circle](results/pent-in-circle/29.png) |
+| 30 | 0.21761470 | 4.595278 | 4.59243+ | 77.80% | `pent_cold_pt` | ![n=30 pentagons in circle](results/pent-in-circle/30.png) |
+| 31 | 0.21352151 | 4.683369 | 4.68222+ | 77.40% | `pent_cold_pt` | ![n=31 pentagons in circle](results/pent-in-circle/31.png) |
+| 32 | 0.21071531 | 4.745740 | 4.74404+ | 77.81% | `pent_cold_pt` | ![n=32 pentagons in circle](results/pent-in-circle/32.png) |
+| 33 | 0.20802194 | 4.807185 | 4.80575+ | 78.20% | `pent_hybrid_pt` | ![n=33 pentagons in circle](results/pent-in-circle/33.png) |
+| 34 | 0.20532964 | 4.870217 | 4.86846+ | 78.50% | `pent_cold_pt` | ![n=34 pentagons in circle](results/pent-in-circle/34.png) |
+| 35 | 0.20301394 | 4.925770 | 4.92490+ | 79.00% | `pent_cold_pt` | ![n=35 pentagons in circle](results/pent-in-circle/35.png) |
+| 36 | 0.20019060 | 4.995239 | 4.99359+ | 79.01% | `pent_cold_pt` | ![n=36 pentagons in circle](results/pent-in-circle/36.png) |
+| 37 | 0.19740385 | 5.065757 | 5.06453+ | 78.96% | `pent_hybrid_pt` | ![n=37 pentagons in circle](results/pent-in-circle/37.png) |
+| 38 | 0.19434417 | 5.145511 | 5.14429+ | 78.60% | `pent_hybrid_pt` | ![n=38 pentagons in circle](results/pent-in-circle/38.png) |
+| 39 | 0.19182669 | 5.213039 | 5.21035+ | 78.59% | `pent_cold_pt` | ![n=39 pentagons in circle](results/pent-in-circle/39.png) |
+| 40 | 0.19002762 | 5.262393 | 5.26096+ | 79.10% | `pent_hybrid_pt` | ![n=40 pentagons in circle](results/pent-in-circle/40.png) |
 
 ## 3D Cubes in a Sphere (`results/cu-in-sphere/`)
 

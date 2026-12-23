@@ -86,6 +86,16 @@ Interactive 2D explorer: **[packing.nicktitterton.com/pentagons.html](https://pa
 | 38 | 0.19434417 | 5.145511 | 5.14429+ | 78.60% | `pent_hybrid_pt` | ![n=38 pentagons in circle](results/pent-in-circle/38.png) |
 | 39 | 0.19182669 | 5.213039 | 5.21035+ | 78.59% | `pent_cold_pt` | ![n=39 pentagons in circle](results/pent-in-circle/39.png) |
 | 40 | 0.19002762 | 5.262393 | 5.26096+ | 79.10% | `pent_hybrid_pt` | ![n=40 pentagons in circle](results/pent-in-circle/40.png) |
+| 41 | 0.18761025 | 5.330199 | 5.32725+ | 79.03% | `pent_cold_pt` | ![n=41 pentagons in circle](results/pent-in-circle/41.png) |
+| 42 | 0.18538673 | 5.394129 | 5.39028+ | 79.05% | `pent_hybrid_pt` | ![n=42 pentagons in circle](results/pent-in-circle/42.png) |
+| 43 | 0.18343976 | 5.451381 | 5.44947+ | 79.24% | `pent_cold_pt` | ![n=43 pentagons in circle](results/pent-in-circle/43.png) |
+| 44 | 0.18146798 | 5.510614 | 5.50397+ | 79.35% | `pent_cold_pt` | ![n=44 pentagons in circle](results/pent-in-circle/44.png) |
+| 45 | 0.17966376 | 5.565953 | 5.56274+ | 79.55% | `pent_cold_pt` | ![n=45 pentagons in circle](results/pent-in-circle/45.png) |
+| 46 | 0.17785890 | 5.622435 | 5.61956+ | 79.69% | `pent_hybrid_pt` | ![n=46 pentagons in circle](results/pent-in-circle/46.png) |
+| 47 | 0.17608636 | 5.679032 | 5.67785+ | 79.81% | `pent_hybrid_pt` | ![n=47 pentagons in circle](results/pent-in-circle/47.png) |
+| 48 | 0.17414448 | 5.742358 | 5.73547+ | 79.72% | `pent_hybrid_pt` | ![n=48 pentagons in circle](results/pent-in-circle/48.png) |
+| 49 | 0.17246896 | 5.798145 | 5.79341+ | 79.82% | `pent_cold_pt` | ![n=49 pentagons in circle](results/pent-in-circle/49.png) |
+| 50 | 0.17097727 | 5.848731 | 5.84585+ | 80.05% | `pent_cold_pt` | ![n=50 pentagons in circle](results/pent-in-circle/50.png) |
 
 ## 3D Cubes in a Sphere (`results/cu-in-sphere/`)
 

@@ -1,0 +1,252 @@
+{
+  "1": {
+    "val": 1.0,
+    "label": "1",
+    "note": "s = 1 Trivial."
+  },
+  "2": {
+    "val": 2.0,
+    "label": "2",
+    "note": "s = 2 Proved by Ethan Brewer in October 2026."
+  },
+  "3": {
+    "val": 2.23606,
+    "label": "2.23606+",
+    "note": "s = &radic;5 = 2.23606+ Found by Jonathan Viquerat in April 2026."
+  },
+  "4": {
+    "val": 2.44719,
+    "label": "2.44719+",
+    "note": "s = 2.44719+ Found by Jonathan Viquerat in April 2026."
+  },
+  "5": {
+    "val": 2.61803,
+    "label": "2.61803+",
+    "note": "s = (3+&radic;5)/2 = 2.61803+ Trivial."
+  },
+  "6": {
+    "val": 2.61803,
+    "label": "2.61803+",
+    "note": "s = (3+&radic;5)/2 = 2.61803+ Trivial."
+  },
+  "7": {
+    "val": 3.07866,
+    "label": "3.07866+",
+    "note": "s = 3.07866+ Found by Jonathan Viquerat in April 2026."
+  },
+  "8": {
+    "val": 3.33514,
+    "label": "3.33514+",
+    "note": "s = 3.33514+ Found by Jonathan Viquerat in April 2026."
+  },
+  "9": {
+    "val": 3.44956,
+    "label": "3.44956+",
+    "note": "s = 3.44956+ Found by Jonathan Viquerat in April 2026."
+  },
+  "10": {
+    "val": 3.68324,
+    "label": "3.68324+",
+    "note": "s = 3.68324+ Found by Jonathan Viquerat in April 2026."
+  },
+  "11": {
+    "val": 3.79704,
+    "label": "3.79704+",
+    "note": "s = 3.79704+ Found by Jonathan Viquerat in April 2026."
+  },
+  "12": {
+    "val": 3.96926,
+    "label": "3.96926+",
+    "note": "s = 3.96926+ Found by Jonathan Viquerat in April 2026."
+  },
+  "13": {
+    "val": 4.06523,
+    "label": "4.06523+",
+    "note": "s = 4.06523+ Found by Jonathan Viquerat in April 2026."
+  },
+  "14": {
+    "val": 4.21111,
+    "label": "4.21111+",
+    "note": "s = 4.21111+ Found by Grant Mowry in May 2026."
+  },
+  "15": {
+    "val": 4.23606,
+    "label": "4.23606+",
+    "note": "s = 2+&radic;5 = 4.23606+ Trivial."
+  },
+  "16": {
+    "val": 4.41636,
+    "label": "4.41636+",
+    "note": "s = 4.41636+ Found by Jonathan Viquerat in April 2026."
+  },
+  "17": {
+    "val": 4.65535,
+    "label": "4.65535+",
+    "note": "s = 4.65535+ Found by Yanis Gomes in October 2026."
+  },
+  "18": {
+    "val": 4.77541,
+    "label": "4.77541+",
+    "note": "s = 4.77541+ Found by Jonathan Viquerat in April 2026."
+  },
+  "19": {
+    "val": 4.95257,
+    "label": "4.95257+",
+    "note": "s = 4.95257+ Found by Yanis Gomes in October 2026."
+  },
+  "20": {
+    "val": 5.03404,
+    "label": "5.03404+",
+    "note": "s = 5.03404+ Found by Jake Loyd in June 2026."
+  },
+  "21": {
+    "val": 5.15637,
+    "label": "5.15637+",
+    "note": "s = 5.15637+ Found by Aapo Lipponen in October 2026."
+  },
+  "22": {
+    "val": 5.26641,
+    "label": "5.26641+",
+    "note": "s = 5.26641+ Found by Yanis Gomes in October 2026."
+  },
+  "23": {
+    "val": 5.34696,
+    "label": "5.34696+",
+    "note": "s = 5.34696+ Found by Jake Loyd in June 2026."
+  },
+  "24": {
+    "val": 5.49109,
+    "label": "5.49109+",
+    "note": "s = 5.49109+ Found by Jake Loyd in June 2026."
+  },
+  "25": {
+    "val": 5.58097,
+    "label": "5.58097+",
+    "note": "s = 5.58097+ Found by Joshua Wolk in September 2026."
+  },
+  "26": {
+    "val": 5.67202,
+    "label": "5.67202+",
+    "note": "s = 5.67202+ Found by Yanis Gomes in October 2026."
+  },
+  "27": {
+    "val": 5.75526,
+    "label": "5.75526+",
+    "note": "s = 5.75526+ Found by Joshua Wolk in September 2026."
+  },
+  "28": {
+    "val": 5.84281,
+    "label": "5.84281+",
+    "note": "s = 5.84281+ Found by Joshua Wolk in September 2026."
+  },
+  "29": {
+    "val": 5.91809,
+    "label": "5.91809+",
+    "note": "s = 5.91809+ Found by Joshua Wolk in September 2026."
+  },
+  "30": {
+    "val": 6.00248,
+    "label": "6.00248+",
+    "note": "s = 6.00248+ Found by Joshua Wolk in September 2026."
+  },
+  "31": {
+    "val": 6.11203,
+    "label": "6.11203+",
+    "note": "s = 6.11203+ Found by Joshua Wolk in September 2026."
+  },
+  "32": {
+    "val": 6.27628,
+    "label": "6.27628+",
+    "note": "s = 6.27628+ Found by Joshua Wolk in September 2026."
+  },
+  "33": {
+    "val": 6.34643,
+    "label": "6.34643+",
+    "note": "s = 6.34643+ Found by Yanis Gomes in October 2026."
+  },
+  "34": {
+    "val": 6.48316,
+    "label": "6.48316+",
+    "note": "s = 6.48316+ Found by Joshua Wolk in September 2026."
+  },
+  "35": {
+    "val": 6.55251,
+    "label": "6.55251+",
+    "note": "s = 6.55251+ Found by Joshua Wolk in September 2026."
+  },
+  "36": {
+    "val": 6.65266,
+    "label": "6.65266+",
+    "note": "s = 6.65266+ Found by Yanis Gomes in October 2026."
+  },
+  "37": {
+    "val": 6.73539,
+    "label": "6.73539+",
+    "note": "s = 6.73539+ Found by Beppe Bjo\u0308rkland in October 2026."
+  },
+  "38": {
+    "val": 6.81208,
+    "label": "6.81208+",
+    "note": "s = 6.81208+ Found by Beppe Bjo\u0308rkland in October 2026."
+  },
+  "39": {
+    "val": 6.89509,
+    "label": "6.89509+",
+    "note": "s = 6.89509+ Found by Beppe Bjo\u0308rkland in December 2026."
+  },
+  "40": {
+    "val": 6.98192,
+    "label": "6.98192+",
+    "note": "s = 6.98192+ Found by Joshua Wolk in September 2026."
+  },
+  "41": {
+    "val": 7.07977,
+    "label": "7.07977+",
+    "note": "s = 7.07977+ Found by Joshua Wolk in September 2026."
+  },
+  "42": {
+    "val": 7.14715,
+    "label": "7.14715+",
+    "note": "s = 7.14715+ Found by Beppe Bjo\u0308rkland in October 2026."
+  },
+  "43": {
+    "val": 7.22682,
+    "label": "7.22682+",
+    "note": "s = 7.22682+ Found by Joshua Wolk in September 2026."
+  },
+  "44": {
+    "val": 7.30056,
+    "label": "7.30056+",
+    "note": "s = 7.30056+ Found by Joshua Wolk in September 2026."
+  },
+  "45": {
+    "val": 7.3609,
+    "label": "7.36090+",
+    "note": "s = 7.36090+ Found by Stepan Vostrotin in October 2026."
+  },
+  "46": {
+    "val": 7.42034,
+    "label": "7.42034+",
+    "note": "s = 7.42034+ Found by Stepan Vostrotin in December 2026."
+  },
+  "47": {
+    "val": 7.467,
+    "label": "7.46700+",
+    "note": "s = 7.46700+ Found by Joshua Wolk in September 2026."
+  },
+  "48": {
+    "val": 7.54702,
+    "label": "7.54702+",
+    "note": "s = 7.54702+ Found by Joshua Wolk in September 2026."
+  },
+  "49": {
+    "val": 7.6442,
+    "label": "7.64420+",
+    "note": "s = 7.64420+ Found by Joshua Wolk in September 2026."
+  },
+  "50": {
+    "val": 7.73051,
+    "label": "7.73051+",
+    "note": "s = 7.73051+ Found by Stepan Vostrotin in December 2026."
+  }
+}
